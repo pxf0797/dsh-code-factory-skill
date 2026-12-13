@@ -1,0 +1,37 @@
+{
+  "template": "service-basic",
+  "stack": "node-ts",
+  "vars": {
+    "serviceName": "{{serviceName}}"
+  },
+  "requiredArtifacts": [
+    {
+      "path": "package.json",
+      "mustContain": ["\"name\": \"{{serviceName}}\""]
+    },
+    {
+      "path": "src/index.ts",
+      "mustExport": ["start", "SERVICE_NAME", "log", "ERROR_CODES"]
+    },
+    {
+      "path": "test/index.test.ts",
+      "mustContain": ["node:test", "start("]
+    },
+    {
+      "path": "AGENTS.md",
+      "mustContain": ["## 运行", "## 不可商量的约定"]
+    }
+  ],
+  "gates": {
+    "syntax": true,
+    "type": true,
+    "lint": true,
+    "test": true,
+    "build": true,
+    "contract": true
+  },
+  "stopConditions": {
+    "maxGateRounds": 3,
+    "unmodifiedFileRatio": 0.3
+  }
+}
