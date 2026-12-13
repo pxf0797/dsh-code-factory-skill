@@ -50,12 +50,14 @@ try {
   })
 
   check('--all 修复台账：含表格与缺失标记', () => {
-    const r = run(['--all'])
+    const outFile = join(base, 'table.md')
+    const r = run(['--all', '--out', outFile])
     expect(r, 0, 'all')
+    const md = readFileSync(outFile, 'utf8')
     for (const k of ['修复台账', '| iss-1 |', '| iss-2 |', '**缺失**']) {
-      if (!r.out.includes(k)) throw new Error(`台账缺「${k}」`)
+      if (!md.includes(k)) throw new Error(`台账缺「${k}」`)
     }
-    if (r.out.includes('iss-3')) throw new Error('open 的问题不该进修复台账')
+    if (md.includes('iss-3')) throw new Error('open 的问题不该进修复台账')
     return 'table ok'
   })
 
@@ -64,6 +66,14 @@ try {
     expect(r, 1, 'strict')
     if (!r.out.includes('iss-2')) throw new Error('没指出缺证据的条目')
     return 'exit 1'
+  })
+
+  check('--all 给了 --dir 就自动写 .dsh/reports/修复台账.md', () => {
+    const r = run(['--all', '--out', ''])
+    expect(r, 0, 'all-default-path')
+    const p = join(proj, '.dsh', 'reports', '修复台账.md')
+    if (!existsSync(p)) throw new Error('没有写默认台账文件')
+    return p.replace(proj, '<proj>')
   })
 
   check('--json 可机读', () => {

@@ -167,8 +167,9 @@ if (outPath) {
   mkdirSync(dirname(resolve(outPath)), { recursive: true })
   writeFileSync(resolve(outPath), out + '\n')
   console.log(`[report] 已写入 ${resolve(outPath)}`)
-} else if (!all && dir) {
-  const p = join(dir, '.dsh', 'reports', `${selected[0].id}.md`)
+} else if (dir) {
+  // 给了 --dir 就一定有文件产出：单条 → <id>.md；--all → 修复台账.md
+  const p = all ? join(dir, '.dsh', 'reports', '修复台账.md') : join(dir, '.dsh', 'reports', `${selected[0].id}.md`)
   mkdirSync(dirname(p), { recursive: true })
   writeFileSync(p, out + '\n')
   console.log(`[report] 已写入 ${p}`)

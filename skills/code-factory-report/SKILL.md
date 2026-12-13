@@ -51,7 +51,8 @@ user-invocable: true
 R=~/.dsh/skills/code-factory-report/scripts
 
 node $R/report.mjs --issue iss-20261213-001 --dir <project>   # 写 <project>/.dsh/reports/<id>.md
-node $R/report.mjs --all --dir <project> --out 修复台账.md     # 汇总表
+node $R/report.mjs --all --dir <project>                    # 写 <project>/.dsh/reports/修复台账.md
+node $R/report.mjs --all --out 修复台账.md                   # 指定路径
 node $R/report.mjs --all --strict                            # 有缺失证据就 exit 1
 node $R/report.mjs --all --json                              # 结构化
 ```
@@ -77,6 +78,11 @@ node $R/report.mjs --all --json                              # 结构化
 
 - report **不调 manager**、不写台账；manager 负责调用它并把输出贴出去。
 - `fixed` 之后没有报告文件 → manager 的 `audit` 会提醒（`fixed-without-report`）。
+
+## 4.5 输出位置
+
+- 给了 `--dir` 就一定有文件：`--issue` → `.dsh/reports/<id>.md`；`--all` → `.dsh/reports/修复台账.md`。
+- `--out <file>` 覆盖默认路径；都没有时打到 stdout。
 
 ## 5. 硬规则
 

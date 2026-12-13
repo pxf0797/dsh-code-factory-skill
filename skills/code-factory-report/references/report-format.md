@@ -48,7 +48,8 @@
 ## 5. 输出位置
 
 - `--issue <id> --dir <project>`：写 `<project>/.dsh/reports/<id>.md`（manager 的 audit 会检查它是否存在）。
-- `--all --out <file>`：写指定文件；不传 `--out` 则打印到 stdout。
+- `--all`：写 `<project>/.dsh/reports/修复台账.md`；`--out <file>` 覆盖路径。
+- 没有 `--dir` 且没有 `--out`：打印到 stdout。
 - `--json`：直接输出结构化数据，供脚本或页面消费。
 
 ## 6. 反模式
