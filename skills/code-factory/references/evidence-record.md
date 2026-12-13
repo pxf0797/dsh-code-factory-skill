@@ -55,7 +55,14 @@ node $S/record.mjs show --dir . --md
 3. 有 `skip` → 在文案里逐条复述「未执行」，不许写「通过」。
 4. `verdict = pass_with_issues` 时，`major` 单列「已知偏差」。
 
-## 6. 反模式
+## 6. 并发时怎么写记录
+
+- **每个 run 一个报告**：`gate.mjs --full --run-id <runId>` → `.dsh/factory/gate-<runId>.json`。不要两个 run 共写 `gate-report.json`（后跑的会覆盖前跑的）。
+- **显式 runId**：并发时不要依赖 `.dsh/factory/current`，所有 `record.mjs` 命令都带 `--run-id`；切换用 `record.mjs use --run-id <id>`。
+- **证据带版本**：`record finding` 的 `--evidence` 里写上 commit 或 `file:line`，另一个任务改了代码后能看出它过期。
+- 运行记录是追加式 JSONL：并发追加不会互相覆盖，但**语义会混**，所以并发必须用不同的 runId。
+
+## 7. 反模式
 
 | 反模式 | 症状 | 修法 |
 |---|---|---|

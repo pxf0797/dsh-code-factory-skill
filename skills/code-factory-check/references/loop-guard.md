@@ -56,6 +56,12 @@ check ──候选──► manager ──派工单──► factory
 
 满足任一条，人工把台账 `update --status open`，下一轮扫描才会重新成为候选。
 
+## 4.5 并发扫描怎么办
+
+- 多个任务同时 `scan` 是安全的：它只读，不写台账、不改文件。
+- 两份扫描会给出同一批候选；**谁去派发由 `add` 决定**：`add` 持锁，同一 class 只有一个人能领，另一个人拿到 `duplicate` 就停。
+- 因此不需要给扫描加锁，也不需要「扫描任务队列」；冲突收口在领取那一步。
+
 ## 5. 终止性（为什么一定会停）
 
 - 候选集来自有限来源：`correction-map.md` 行数、`.dsh/factory/*.jsonl` 里的 finding 数、`gate-report.json` 的层数。

@@ -4,6 +4,8 @@ A monorepo of [DeepSeek Harness](https://github.com/deepseek-ai) (DSH) skills ar
 
 > Factory = contract + gates + triggers. The template is just material.
 >
+> Concurrency: scans are read-only, claiming an issue is an atomic ledger write (`duplicate` = someone else took it), status changes are optimistic-locked (`--expect`), and code that moved past its `snapshot` is flagged stale.
+>
 > Three skills, one direction: **check** finds → **manager** dispatches and records → **code-factory** builds. No skill calls back upstream, so the loop cannot recurse; each problem class is routed at most once (unless its check is retired).
 
 ## Layout

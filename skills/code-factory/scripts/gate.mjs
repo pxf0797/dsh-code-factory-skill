@@ -12,8 +12,8 @@
  * 有 skip 时顶层 status = pass_with_skips，调用方必须在交付文案里复述「未执行」。
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
+import { join, resolve, dirname } from 'node:path'
 
 const argv = process.argv.slice(2)
 const hasFlag = (f) => argv.includes(f)
@@ -36,7 +36,9 @@ const factoryPath = factoryArg
   : existsSync(join(dir, 'factory.json'))
     ? join(dir, 'factory.json')
     : ''
-const reportPath = resolve(dir, opt('--json', 'gate-report.json'))
+const runId = opt('--run-id', '')
+// 并发跑 gate 时用 --run-id，报告落到 .dsh/factory/gate-<runId>.json，避免互相覆盖
+const reportPath = resolve(dir, opt('--json', runId ? join('.dsh', 'factory', `gate-${runId}.json`) : 'gate-report.json'))
 const skillRoot = resolve(new URL('..', import.meta.url).pathname)
 
 // ---------- 载入契约（extraChecks 与 --list-checks 都要用） ----------
@@ -278,6 +280,7 @@ const report = {
   layers,
   summary: { pass: layers.filter((l) => l.status === LEVELS.PASS).length, fail: fails.length, skip: skips.length },
 }
+mkdirSync(dirname(reportPath), { recursive: true })
 writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')
 
 // ---------- 输出 ----------

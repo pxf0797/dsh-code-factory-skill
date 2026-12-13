@@ -79,6 +79,19 @@ open ──► routed ──► in-progress ──► fixed
 | `blocked` | 卡住 | 必须写清等谁/等什么 |
 | `wontfix` | 决定不修 | 必须写原因，30 天后可重开 |
 
+## 4.5 并发与过期（多任务同时跑时）
+
+多个任务同时跑不会互相踩，靠四条约束，不是靠「注意一下」：
+
+| 约束 | 机制 |
+|---|---|
+| 扫描可以并发 | `scan.mjs` 只读，不改状态；两次结果相同 |
+| **领取必须原子** | `add` 全程持文件锁，同 class 第二个人拿到 `{"duplicate":true}` → **立即停手** |
+| **改状态必须乐观锁** | `update --expect <旧状态>`；被改过就 exit 2，重读再改 |
+| **代码动过要重验** | 记账带 `--snapshot <HEAD>`；`list --stale` 标出过期；`fixed` 前重跑证据 |
+
+被抢单 / 接管 / 锁残留 / 崩溃恢复的细节见 `references/concurrency.md`。
+
 ## 5. 与另外两个 skill 的关系（单向，不许成环）
 
 ```
@@ -114,6 +127,7 @@ open ──► routed ──► in-progress ──► fixed
 |---|---|---|
 | `references/routing.md` | 信号 → 归属 对照表、升级到人的条件 | 每次要派活/判归属时 |
 | `references/issue-ledger.md` | 台账字段、指纹规则、状态迁移细则、证据规范 | 第一次记账 / 状态推不动时 |
+| `references/concurrency.md` | 并发冲突矩阵、锁语义、过期重验、接管与恢复 | 多任务同时跑 / 状态被抢时 |
 
 ## 8. 不做清单
 

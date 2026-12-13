@@ -79,7 +79,8 @@ if (cmd === 'init') {
   const given = opt('--run-id', '')
   const d = new Date()
   const pad = (n) => String(n).padStart(2, '0')
-  const auto = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${template ? '-' + slug(template) : ''}`
+  const rand = Math.random().toString(36).slice(2, 5)
+  const auto = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${template ? '-' + slug(template) : ''}-${rand}`
   const runId = given || auto
   mkdirSync(factoryDir, { recursive: true })
   const p = logPath(runId)
@@ -92,6 +93,17 @@ if (cmd === 'init') {
   console.log(`\ncode-factory record · ${runId}`)
   console.log(`  ${p}`)
   console.log('  下一步：跑 gate 后 `record.mjs stage --stage <n>`\n')
+  process.exit(0)
+}
+
+// ---------- use ----------
+if (cmd === 'use') {
+  const runId = opt('--run-id', '')
+  if (!runId) die('use 需要 --run-id')
+  if (!existsSync(logPath(runId))) die(`记录不存在：${logPath(runId)}`, 1)
+  mkdirSync(factoryDir, { recursive: true })
+  writeFileSync(join(factoryDir, 'current'), runId + '\n')
+  console.log(`[record] current → ${runId}`)
   process.exit(0)
 }
 
