@@ -8,11 +8,27 @@
 - 覆盖：`DSH_FAMILY_LEDGER` 环境变量，或每次 `--ledger <path>`
 - 为什么不放项目里：同一个问题的归属（skill 家族）跨项目；项目内的产物（`gate-report.json`、`.dsh/factory/*.jsonl`）留在项目里，台账只存指针。
 
+## 1.5 四类事件
+
+| kind | 谁写 | 作用 |
+|---|---|---|
+| `run`（start/end） | `run-start` / `run-end` | 每次管理一轮；结束必须有派工或原因 |
+| `dispatch` | `dispatch` | 派工单：目标 skill + 五段 brief；同时把 issue 推到 `routed` |
+| `add` | `add` | 新问题 |
+| `update` | `update` | 状态 / 证据 / 落地检查 |
+
+`run-end --outcome dispatched` 要求本轮至少一张派工单；`no-action`/`escalated` 必须写 `--note`。
+`dispatch` 缺 `--goal`/`--acceptance` 直接拒绝；同一 issue 只允许一张未关闭派工单。
+
 ## 2. 记录形态
 
 ```jsonl
-{"kind":"add","ts":"...","id":"iss-20261213-001","scope":"family","issueKind":"code","class":"no-todo","title":"src 里出现 TODO","where":"src/index.ts:42","severity":"minor","status":"open","owner":"code-factory","enforcedBy":"","evidence":"grep -n TODO src → 1 处","note":"","parent":"","fingerprint":"9f2a1c3d4e5f"}
-{"kind":"update","ts":"...","id":"iss-20261213-001","status":"fixed","evidence":"gate.mjs --full → X1 pass"}
+{"kind":"run","event":"start","ts":"...","runId":"run-20261213-2201-a3f","goal":"处理 2 条候选","scope":"family"}
+{"kind":"add","ts":"...","id":"iss-20261213-001","scope":"family","issueKind":"code","class":"no-todo","title":"src 里出现 TODO","where":"src/index.ts:42","severity":"minor","status":"open","owner":"","enforcedBy":"","evidence":"grep → 1 处","fingerprint":"9f2a1c3d4e5f","runId":"run-20261213-2201-a3f"}
+{"kind":"dispatch","ts":"...","id":"dsp-20261213-001","issueId":"iss-20261213-001","target":"code-factory","brief":{"goal":"加 no-todo 检查","acceptance":"注入 TODO 后 gate exit 1","inputs":"factory.json","artifacts":"extraChecks","outOfScope":"不改业务代码"},"runId":"run-20261213-2201-a3f"}
+{"kind":"update","ts":"...","id":"iss-20261213-001","status":"routed","owner":"code-factory"}
+{"kind":"run","event":"end","ts":"...","runId":"run-20261213-2201-a3f","outcome":"dispatched","note":""}
+{"kind":"update","ts":"...","id":"iss-20261213-001","status":"fixed","evidence":"gate --full → X1 fail"}
 ```
 
 | 字段 | 说明 |

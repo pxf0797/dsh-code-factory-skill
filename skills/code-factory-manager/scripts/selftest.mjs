@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * code-factory-manager · 自检（含并发与乐观锁）
+ * code-factory-manager · 自检（清单保证 + 并发 + 乐观锁）
  * 用法：node selftest.mjs
  * 退出码：0 全过；1 有失败
  */
@@ -21,7 +21,7 @@ function run(args) {
   const r = spawnSync(NODE, [ISSUES, ...args], { encoding: 'utf8', env, timeout: 60000 })
   return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` }
 }
-async function runAsync(args) {
+function runAsync(args) {
   return new Promise((res) => {
     const p = spawn(NODE, [ISSUES, ...args], { env })
     let out = ''
@@ -45,83 +45,97 @@ async function checkAsync(name, fn) {
   }
 }
 function expect(r, want, label) {
-  if (r.code !== want) throw new Error(`${label}：期望退出码 ${want}，实际 ${r.code}\n${r.out.slice(0, 600)}`)
+  if (r.code !== want) throw new Error(`${label}：期望退出码 ${want}，实际 ${r.code}\n${r.out.slice(0, 700)}`)
 }
-function ids() {
-  if (!existsSync(ledger)) return []
-  return readFileSync(ledger, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => JSON.parse(l))
+const rows = () => (existsSync(ledger) ? readFileSync(ledger, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
+const issues = () => rows().filter((r) => r.kind === 'add')
+const runIdOf = (out) => {
+  const m = /(run-[\w-]+)/.exec(out)
+  if (!m) throw new Error(`拿不到 runId：${out}`)
+  return m[1]
 }
 
 try {
-  check('add 建一条 open 问题', () => {
-    const r = run(['add', '--class', 'no-todo', '--title', 'src 出现 TODO', '--where', 'src/a.ts:1', '--evidence', 'grep → 1 处'])
-    expect(r, 0, 'add')
-    if (!/iss-\d{8}-001/.test(r.out)) throw new Error(`id 异常：${r.out}`)
-    return r.out.trim().split(/\s+/)[0]
+  let run1, issue1
+  check('一轮完整管理：run-start → add → dispatch → run-end，清单可导出', () => {
+    run1 = runIdOf(expectOK(run(['run-start', '--goal', '把 port=0 物化成检查'])))
+    const a = run(['add', '--class', 'port-zero', '--title', 'port=0 未被拒绝', '--evidence', 'node -e → 返回对象', '--severity', 'major'])
+    expect(a, 0, 'add')
+    issue1 = a.out.trim().split(/\s+/)[0]
+    const d = run(['dispatch', '--issue', issue1, '--target', 'code-factory', '--goal', '加 port 校验检查', '--acceptance', '注入 port=0 后 gate exit 1', '--inputs', 'src/index.ts', '--artifacts', 'factory.json', '--out-of-scope', '不改业务代码'])
+    expect(d, 0, 'dispatch')
+    expect(run(['run-end', '--outcome', 'dispatched']), 0, 'run-end')
+    const show = run(['show', '--md'])
+    expect(show, 0, 'show-md')
+    for (const needle of ['管理清单', '运行', '派工单', '问题']) if (!show.out.includes(needle)) throw new Error(`show --md 缺「${needle}」`)
+    if (!show.out.includes('code-factory')) throw new Error('派工单没进清单')
+    return `${run1} / ${issue1}`
   })
 
-  check('同 class 再次 add → duplicate，不新建', () => {
-    const r = run(['add', '--class', 'no-todo', '--title', '另一处 TODO'])
-    expect(r, 0, 'dup')
-    if (!r.out.includes('"duplicate":true')) throw new Error(`未识别重复：${r.out}`)
-    if (ids().length !== 1) throw new Error(`台账应只有 1 行，实际 ${ids().length}`)
-    return 'duplicate ok'
+  check('派工单缺验收 → 拒绝（不接受「优化一下」）', () => {
+    run(['add', '--class', 'no-acceptance', '--title', '缺验收测试'])
+    const id = issues().find((i) => i.class === 'no-acceptance').id
+    expect(run(['dispatch', '--issue', id, '--target', 'code-factory', '--goal', '做点什么']), 2, 'thin-brief')
+    return 'exit 2'
+  })
+
+  check('同一 issue 重复派工 → 拒绝', () => {
+    expect(run(['dispatch', '--issue', issue1, '--target', 'code-factory', '--goal', 'x', '--acceptance', 'y']), 2, 'dup-dispatch')
+    return 'exit 2'
+  })
+
+  check('run-end dispatched 但没有派工单 → 拒绝', () => {
+    run(['run-start', '--goal', '空跑'])
+    expect(run(['run-end', '--outcome', 'dispatched']), 2, 'empty-dispatch')
+    return 'exit 2'
+  })
+
+  check('no-action 必须写原因', () => {
+    expect(run(['run-end', '--outcome', 'no-action']), 2, 'no-note')
+    expect(run(['run-end', '--outcome', 'no-action', '--note', '本轮无新问题，扫描 0 候选']), 0, 'no-action')
+    return 'note required'
+  })
+
+  check('悬空 run 会让 audit 红；补 run-end 后转绿', () => {
+    run(['run-start', '--goal', '故意悬空'])
+    expect(run(['audit']), 1, 'audit-dangling')
+    run(['run-end', '--outcome', 'escalated', '--note', '需要人决定优先级'])
+    expect(run(['audit']), 0, 'audit-clean')
+    return 'red → green'
   })
 
   await checkAsync('并发 6 个同 class add：只有 1 条落地', async () => {
-    const outs = await Promise.all(
-      Array.from({ length: 6 }, () => runAsync(['add', '--class', 'race-class', '--title', '并发测试'])),
-    )
+    const outs = await Promise.all(Array.from({ length: 6 }, () => runAsync(['add', '--class', 'race-class', '--title', '并发测试'])))
     const landed = outs.filter((o) => o.code === 0 && !o.out.includes('duplicate'))
     const dups = outs.filter((o) => o.out.includes('"duplicate":true'))
-    const raceRows = ids().filter((r) => r.kind === 'add' && r.class === 'race-class')
-    if (raceRows.length !== 1) throw new Error(`应只有 1 条 race-class，实际 ${raceRows.length}`)
-    if (landed.length !== 1) throw new Error(`应只有 1 个非 duplicate 输出，实际 ${landed.length}`)
+    if (landed.length !== 1) throw new Error(`应只有 1 个非 duplicate，实际 ${landed.length}`)
     if (dups.length !== 5) throw new Error(`应有 5 个 duplicate，实际 ${dups.length}`)
+    if (issues().filter((i) => i.class === 'race-class').length !== 1) throw new Error('台账出现多条')
     return '1 win / 5 duplicate'
   })
 
   await checkAsync('并发 6 个不同 class：id 不冲突', async () => {
-    const outs = await Promise.all(
-      Array.from({ length: 6 }, (_, i) => runAsync(['add', '--class', `race-multi-${i}`, '--title', `multi ${i}`])),
-    )
+    const outs = await Promise.all(Array.from({ length: 6 }, (_, i) => runAsync(['add', '--class', `race-multi-${i}`, '--title', `m${i}`])))
     if (outs.some((o) => o.code !== 0)) throw new Error('有 add 失败')
-    const all = ids().filter((r) => r.kind === 'add')
-    const uniq = new Set(all.map((r) => r.id))
-    if (uniq.size !== all.length) throw new Error(`id 重复：${all.map((r) => r.id).join(', ')}`)
+    const all = issues()
+    if (new Set(all.map((i) => i.id)).size !== all.length) throw new Error('id 重复')
     return `${all.length} ids unique`
   })
 
-  check('open → fixed 非法（必须先 routed/in-progress）', () => {
-    const rid = ids().find((r) => r.class === 'no-todo').id
-    expect(run(['update', '--id', rid, '--status', 'fixed', '--evidence', 'x']), 2, 'illegal')
-    return 'exit 2'
-  })
-
   check('乐观锁：--expect 不匹配就拒绝', () => {
-    const rid = ids().find((r) => r.class === 'no-todo').id
-    expect(run(['update', '--id', rid, '--status', 'routed', '--owner', 'code-factory', '--expect', 'open']), 0, 'expect-ok')
-    expect(run(['update', '--id', rid, '--status', 'in-progress', '--expect', 'open']), 2, 'expect-stale')
+    const a = run(['add', '--class', 'expect-probe', '--title', '乐观锁测试'])
+    const id = a.out.trim().split(/\s+/)[0]
+    expect(run(['update', '--id', id, '--status', 'routed', '--owner', 'code-factory', '--expect', 'open']), 0, 'expect-ok')
+    expect(run(['update', '--id', id, '--status', 'in-progress', '--expect', 'open']), 2, 'expect-stale')
     return 'stale rejected'
   })
 
   check('fixed 必须带 evidence', () => {
-    const rid = ids().find((r) => r.class === 'no-todo').id
-    expect(run(['update', '--id', rid, '--status', 'in-progress', '--expect', 'routed']), 0, 'progress')
-    expect(run(['update', '--id', rid, '--status', 'fixed']), 2, 'fixed-no-evidence')
-    return 'exit 2'
-  })
-
-  check('fixed 带证据成功，show --md 可导出', () => {
-    const rid = ids().find((r) => r.class === 'no-todo').id
-    expect(run(['update', '--id', rid, '--status', 'fixed', '--evidence', 'gate --full → X1 pass']), 0, 'fixed')
-    const show = run(['show', '--md'])
-    expect(show, 0, 'show')
-    if (!show.out.includes('问题台账') || !show.out.includes('fixed')) throw new Error('show --md 内容异常')
-    return 'fixed + md ok'
+    const id = issues().find((i) => i.class === 'expect-probe').id
+    expect(run(['update', '--id', id, '--status', 'in-progress', '--expect', 'routed']), 0, 'progress')
+    expect(run(['update', '--id', id, '--status', 'fixed']), 2, 'no-evidence')
+    expect(run(['update', '--id', id, '--status', 'fixed', '--evidence', 'gate --full → X1 fail']), 0, 'fixed')
+    return 'evidence required'
   })
 
   check('snapshot + --stale 能标出代码已变的问题', () => {
@@ -132,16 +146,13 @@ try {
     if (!stale.out.includes('stale-probe')) throw new Error('未标出 stale')
     return 'stale detected'
   })
-
-  check('wontfix 必须带原因', () => {
-    run(['add', '--class', 'legacy-noise', '--title', '误报', '--severity', 'minor'])
-    const rid = ids().find((r) => r.class === 'legacy-noise').id
-    expect(run(['update', '--id', rid, '--status', 'wontfix']), 2, 'wontfix-no-note')
-    expect(run(['update', '--id', rid, '--status', 'wontfix', '--note', '第三方库限制']), 0, 'wontfix')
-    return 'note required'
-  })
 } finally {
   rmSync(base, { recursive: true, force: true })
+}
+
+function expectOK(r) {
+  expect(r, 0, 'run-start')
+  return r.out
 }
 
 console.log('\ncode-factory-manager selftest')

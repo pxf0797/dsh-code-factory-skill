@@ -20,6 +20,34 @@ user-invocable: true
 
 判断口径：**只要这件事会产生「文件内容的变化」，就不归 manager。** manager 的产物只有三类：派工单、台账行、汇总。
 
+## 0.5 每次被调用都必须产出清单（设计保证）
+
+manager 每被调用一次，就是一个 **run**。没有清单的 run 是不合法的：
+
+```
+run-start --goal "..."          # 开局：写运行记录
+  ├─ add      记问题
+  ├─ dispatch 派工（自动把问题推到 routed）
+  └─ update   改状态 / 补证据
+run-end --outcome dispatched|no-action|escalated   # 收尾：必须有派工或有原因
+show --md                       # 产出清单（贴进对话/PR/周报）
+```
+
+产出四张清单，全部由同一个 JSONL 折叠出来：
+
+| 清单 | 内容 | 回答什么 |
+|---|---|---|
+| 运行 | 每轮的目标、结束状态、派工数 | 这一轮到底做了什么 |
+| 派工单 | 目标 skill、验收、产物、不做 | 派给谁、做完怎么算 |
+| 问题 | 状态、严重度、归属、落地检查 | 现在卡在哪 |
+| 证据 | 每条问题的 evidence 与 snapshot | 凭什么说修好了（`show --md` 的最后一节） |
+
+**为什么不是「靠自觉」**——三条机械保证：
+
+1. `dispatch` 必须有 `--goal` + `--acceptance`，缺一段直接 exit 2（「优化一下」派不出去）。
+2. `run-end --outcome dispatched` 但本轮 0 张派工单 → exit 2；`no-action`/`escalated` 必须带 `--note`。想空手结束，必须留下原因。
+3. `audit` 是硬门禁：悬空 run、缺段派工单、无证据关闭 → **退出码 1**；手工补记的问题没有 run → 提醒（`issue-without-run`），不进 1。忘了收尾，下一轮一开始就红。
+
 ## 1. 三张表撑起全部职责
 
 | 表 | 位置 | 谁写 | 作用 |
@@ -52,12 +80,16 @@ user-invocable: true
 ```bash
 M=~/.dsh/skills/code-factory-manager/scripts/issues.mjs
 
+node $M run-start --goal "处理 code-factory-check 报的 2 条候选"
 node $M add --class no-todo --title "src 里出现 TODO" --scope project:$(pwd) \
-  --severity minor --owner code-factory --where "src/index.ts:42" --evidence "grep -n TODO src → 1 处"
-node $M update --id iss-20261213-001 --status routed --enforcedBy "extraChecks[name=no-todo]"
-node $M update --id iss-20261213-001 --status fixed --evidence "gate.mjs --full → X1 pass"
-node $M list --status open,routed
-node $M show --md            # 贴进周报 / 交付说明
+  --severity minor --where "src/index.ts:42" --evidence "grep -n TODO src → 1 处"
+node $M dispatch --issue iss-20261213-001 --target code-factory \
+  --goal "加 no-todo 检查" --acceptance "注入 TODO 后 gate --full exit 1" \
+  --inputs "factory.json" --artifacts "extraChecks + correction-map" --out-of-scope "不改业务代码"
+node $M run-end --outcome dispatched
+node $M audit                                  # 清单完整性硬校验（违规 exit 1）
+node $M update --id iss-20261213-001 --status fixed --evidence "gate --full → X1 fail"
+node $M show --md                              # 四张清单
 ```
 
 ## 4. 状态机（脚本强制）
@@ -119,6 +151,8 @@ open ──► routed ──► in-progress ──► fixed
 3. **没有验收判据不派。** 「优化一下」不是派工单。
 4. **没有证据不 `fixed`。** 脚本强制；绕过去等于把假绿写进台账。
 5. **台账只追加。** 记错了用 `update` 加一条说明，不改历史。
+6. **每轮必须有 run。** 先 `run-start`，最后 `run-end`；没有 run 的派工单不合法（`dispatch` 会拒绝）。
+7. **空轮也要留痕。** 没有新问题时 `run-end --outcome no-action --note "扫描 0 候选"`，不许悄悄结束。
 6. **不替 skill 做技术决策。** 「用 lint 还是类型」是 code-factory 的判断题，manager 只问「谁来做」。
 
 ## 7. references

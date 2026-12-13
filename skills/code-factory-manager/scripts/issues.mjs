@@ -1,24 +1,27 @@
 #!/usr/bin/env node
 /**
- * code-factory-manager · 问题台账（issues.jsonl）
+ * code-factory-manager · 问题台账 + 派工单 + 运行记录
  *
- * 追加式：新增写一条 add，状态变化写一条 update；读取时按 id 折叠。
- * 并发安全：add / update 全程持有文件锁（mkdir 实现），因此「同一 class 只有一个人能领」。
+ * 一个追加式 JSONL，四类事件：run（每轮管理）、dispatch（派工单）、add（问题）、update（状态）。
+ * 并发安全：所有写操作持文件锁（mkdir），同一 class 只有一个人能领。
  *
  * 用法：
- *   node issues.mjs add    --class <kebab> --title "..." [--scope family|project:<path>] [--kind code|skill|process]
- *                          [--where "file:line"] [--severity blocker|major|minor] [--owner code-factory]
- *                          [--enforcedBy "..."] [--evidence "..."] [--note "..."] [--parent iss-...]
- *                          [--snapshot <git sha>]      # 记录问题发生时的代码版本
- *   node issues.mjs update --id <id> --status <open|routed|in-progress|blocked|fixed|wontfix>
- *                          [--expect <当前状态>]        # 乐观锁：状态被别人改过就拒绝
- *                          [--evidence "..."] [--owner ...] [--enforcedBy ...] [--note "..."] [--snapshot ...]
- *   node issues.mjs list   [--status open,routed] [--class <k>] [--scope ...] [--stale] [--json]
- *   node issues.mjs get    --id <id>
- *   node issues.mjs show   [--md]
+ *   node issues.mjs run-start [--goal "..."] [--scope family|project:<path>]
+ *   node issues.mjs add       --class <kebab> --title "..." [--scope ...] [--kind code|skill|process]
+ *                             [--where "file:line"] [--severity ...] [--owner ...] [--enforcedBy ...]
+ *                             [--evidence "..."] [--note "..."] [--snapshot <sha>] [--parent iss-...]
+ *   node issues.mjs dispatch  --issue <iss-id> --target <skill> --goal "..." --acceptance "..."
+ *                             [--inputs "..."] [--artifacts "..."] [--out-of-scope "..."]
+ *   node issues.mjs run-end   --outcome dispatched|no-action|escalated [--note "..."]
+ *   node issues.mjs update    --id <id> --status <...> [--expect <旧状态>] [--evidence ...]
+ *                             [--owner ...] [--enforcedBy ...] [--note ...] [--snapshot ...]
+ *   node issues.mjs audit     [--json]       # 机械校验：悬空 run、半张派工单、无证据关闭
+ *   node issues.mjs list      [--status ...] [--class ...] [--scope ...] [--stale] [--json]
+ *   node issues.mjs get       --id <id>
+ *   node issues.mjs show      [--md]
  *
  * 台账默认路径：$DSH_FAMILY_LEDGER 或 ~/.dsh/family/issues.jsonl
- * 退出码：0 成功 / duplicate；1 读取或锁失败；2 用法、状态迁移或乐观锁失败
+ * 退出码：0 成功/duplicate；1 读取或锁失败、audit 有违规；2 用法、状态迁移或规则冲突
  */
 import { existsSync, mkdirSync, readFileSync, appendFileSync, statSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -35,6 +38,7 @@ const opt = (name, def = '') => {
 const has = (f) => argv.includes(f)
 
 const LEDGER = opt('--ledger', process.env.DSH_FAMILY_LEDGER || join(homedir(), '.dsh', 'family', 'issues.jsonl'))
+const CURRENT_RUN = `${LEDGER}.current-run`
 const STATUSES = ['open', 'routed', 'in-progress', 'blocked', 'fixed', 'wontfix']
 const TRANSITIONS = {
   open: ['routed', 'in-progress', 'blocked', 'wontfix'],
@@ -45,14 +49,22 @@ const TRANSITIONS = {
   wontfix: ['open'],
 }
 const SEV = ['blocker', 'major', 'minor']
+const OUTCOMES = ['dispatched', 'no-action', 'escalated']
+const REQUIRED_BRIEF = ['goal', 'acceptance']
 
+class Fail extends Error {
+  constructor(msg, code = 2) {
+    super(msg)
+    this.code = code
+  }
+}
 function die(msg, code = 2) {
   console.error(`[issues] ${msg}`)
   process.exit(code)
 }
-function fingerprint(cls) {
-  return createHash('sha1').update(String(cls).trim().toLowerCase()).digest('hex').slice(0, 12)
-}
+const fingerprint = (cls) => createHash('sha1').update(String(cls).trim().toLowerCase()).digest('hex').slice(0, 12)
+const stamp = () => new Date().toISOString()
+
 function readRows() {
   if (!existsSync(LEDGER)) return []
   return readFileSync(LEDGER, 'utf8')
@@ -66,7 +78,7 @@ function readRows() {
       }
     })
 }
-function fold() {
+function foldIssues() {
   const byId = new Map()
   for (const r of readRows()) {
     if (r.kind === 'add') byId.set(r.id, { ...r, history: [] })
@@ -85,39 +97,55 @@ function fold() {
   }
   return [...byId.values()]
 }
+function foldRuns() {
+  const runs = new Map()
+  for (const r of readRows()) {
+    if (r.kind === 'run' && r.event === 'start') runs.set(r.runId, { ...r, dispatches: [], endedAt: null, outcome: null, note: '' })
+    else if (r.kind === 'run' && r.event === 'end' && runs.has(r.runId)) {
+      const cur = runs.get(r.runId)
+      cur.endedAt = r.ts
+      cur.outcome = r.outcome
+      cur.note = r.note ?? ''
+    } else if (r.kind === 'dispatch') {
+      const run = runs.get(r.runId)
+      if (run) run.dispatches.push(r)
+    }
+  }
+  return [...runs.values()]
+}
+function dispatches() {
+  return readRows().filter((r) => r.kind === 'dispatch')
+}
 function append(obj) {
   mkdirSync(dirname(LEDGER), { recursive: true })
-  appendFileSync(LEDGER, JSON.stringify({ ts: new Date().toISOString(), ...obj }) + '\n')
+  appendFileSync(LEDGER, JSON.stringify({ ts: stamp(), ...obj }) + '\n')
 }
 
-// ---------- 跨进程锁：mkdir 原子 + 过期接管 ----------
+// ---------- 文件锁 ----------
 const LOCK = `${LEDGER}.lock`
 const LOCK_STALE_MS = 15000
 const LOCK_WAIT_MS = 8000
-function sleep(ms) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
-}
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 function withLock(fn) {
   const start = Date.now()
   for (;;) {
     try {
       mkdirSync(LOCK)
       try {
-        writeFileSync(join(LOCK, 'owner'), `${process.pid} ${new Date().toISOString()}\n`)
+        writeFileSync(join(LOCK, 'owner'), `${process.pid} ${stamp()}\n`)
       } catch {
-        /* owner 只是诊断信息 */
+        /* diagnostic only */
       }
       break
     } catch (e) {
       if (e.code !== 'EEXIST') throw e
       try {
-        const age = Date.now() - statSync(LOCK).mtimeMs
-        if (age > LOCK_STALE_MS) {
+        if (Date.now() - statSync(LOCK).mtimeMs > LOCK_STALE_MS) {
           rmSync(LOCK, { recursive: true, force: true })
           continue
         }
       } catch {
-        /* 锁刚被释放 */
+        /* released */
       }
       if (Date.now() - start > LOCK_WAIT_MS) die(`台账被另一个进程占用超过 ${LOCK_WAIT_MS}ms（锁：${LOCK}）`, 1)
       sleep(40)
@@ -129,23 +157,6 @@ function withLock(fn) {
     rmSync(LOCK, { recursive: true, force: true })
   }
 }
-
-function nextId(items) {
-  const d = new Date()
-  const day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
-  const used = new Set(items.filter((i) => i.id.startsWith(`iss-${day}-`)).map((i) => i.id))
-  let n = used.size + 1
-  while (used.has(`iss-${day}-${String(n).padStart(3, '0')}`)) n++
-  return `iss-${day}-${String(n).padStart(3, '0')}`
-}
-
-// ---------- add ----------
-class Fail extends Error {
-  constructor(msg, code = 2) {
-    super(msg)
-    this.code = code
-  }
-}
 function runLocked(fn) {
   try {
     return withLock(fn)
@@ -155,6 +166,44 @@ function runLocked(fn) {
   }
 }
 
+function nextSeq(prefix, taken) {
+  const d = new Date()
+  const day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
+  const base = `${prefix}-${day}-`
+  const used = new Set([...taken].filter((id) => id.startsWith(base)))
+  let n = used.size + 1
+  while (used.has(`${base}${String(n).padStart(3, '0')}`)) n++
+  return `${base}${String(n).padStart(3, '0')}`
+}
+function nextRunId() {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `run-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${Math.random().toString(36).slice(2, 5)}`
+}
+function currentRunId() {
+  if (!existsSync(CURRENT_RUN)) return ''
+  return readFileSync(CURRENT_RUN, 'utf8').trim()
+}
+
+// ---------- run-start ----------
+if (cmd === 'run-start') {
+  const runId = runLocked(() => {
+    const id = nextRunId()
+    append({ kind: 'run', event: 'start', runId: id, goal: opt('--goal', ''), scope: opt('--scope', 'family') })
+    mkdirSync(dirname(CURRENT_RUN), { recursive: true })
+    writeFileSync(CURRENT_RUN, id + '\n')
+    return id
+  })
+  const open = foldRuns().filter((r) => !r.endedAt)
+  console.log(`[run] ${runId} 开启（未结束的 run：${open.length}）`)
+  if (open.length > 1) {
+    console.log(`  ⚠ 还有 ${open.length - 1} 个未结束的 run：${open.filter((r) => r.runId !== runId).map((r) => r.runId).join(', ')}`)
+    console.log('  并发场景请显式传 --run；结束用 run-end，别让 run 悬空')
+  }
+  process.exit(0)
+}
+
+// ---------- add ----------
 if (cmd === 'add') {
   const cls = opt('--class')
   const title = opt('--title')
@@ -165,13 +214,13 @@ if (cmd === 'add') {
   const scope = scopeArg.startsWith('project:') ? scopeArg.slice(8) : scopeArg
   const snapshot = opt('--snapshot', '')
   const result = runLocked(() => {
-    const items = fold()
+    const items = foldIssues()
     const fp = fingerprint(cls)
     const existing = items.find((i) => i.fingerprint === fp && !['fixed', 'wontfix'].includes(i.status))
     if (existing) return { duplicate: true, id: existing.id, status: existing.status, fingerprint: fp }
     const issue = {
       kind: 'add',
-      id: nextId(items),
+      id: nextSeq('iss', items.map((i) => i.id)),
       scope,
       issueKind: opt('--kind', 'code'),
       class: cls,
@@ -185,6 +234,7 @@ if (cmd === 'add') {
       note: opt('--note', ''),
       parent: opt('--parent', ''),
       snapshot,
+      runId: currentRunId(),
       fingerprint: fp,
       history: [],
     }
@@ -196,6 +246,59 @@ if (cmd === 'add') {
   process.exit(0)
 }
 
+// ---------- dispatch（派工单；同时把 issue 推到 routed） ----------
+if (cmd === 'dispatch') {
+  const issueId = opt('--issue', '')
+  const target = opt('--target', '')
+  const brief = {
+    goal: opt('--goal', ''),
+    acceptance: opt('--acceptance', ''),
+    inputs: opt('--inputs', ''),
+    artifacts: opt('--artifacts', ''),
+    outOfScope: opt('--out-of-scope', ''),
+  }
+  if (!issueId || !target) die('dispatch 需要 --issue 与 --target')
+  for (const k of REQUIRED_BRIEF) if (!brief[k]) die(`派工单缺 ${k}：「目标/验收」缺一段就是没派清楚`)
+  const result = runLocked(() => {
+    const items = foldIssues()
+    const issue = items.find((i) => i.id === issueId)
+    if (!issue) throw new Fail(`找不到 ${issueId}`, 1)
+    if (issue.status === 'fixed' || issue.status === 'wontfix') throw new Fail(`${issueId} 已关闭（${issue.status}），先 open 再重派`)
+    const openDispatch = dispatches().find((d) => d.issueId === issueId)
+    if (openDispatch && !['fixed', 'wontfix'].includes(issue.status)) throw new Fail(`${issueId} 已有派工单 ${openDispatch.id}（${openDispatch.target}），不要重复派；要改派先 update 回 open`)
+    const id = nextSeq('dsp', dispatches().map((d) => d.id))
+    const runId = currentRunId()
+    if (!runId) throw new Fail('没有进行中的 run：先 run-start（每次管理都要有运行记录）', 1)
+    append({ kind: 'dispatch', id, issueId, target, brief, runId })
+    if (issue.status === 'open') append({ kind: 'update', id: issueId, status: 'routed', owner: target })
+    return { id, runId, from: issue.status }
+  })
+  console.log(`[dispatch] ${result.id} → ${target}（issue ${issueId}: ${result.from} → routed，run ${result.runId}）`)
+  process.exit(0)
+}
+
+// ---------- run-end ----------
+if (cmd === 'run-end') {
+  const outcome = opt('--outcome', '')
+  if (!OUTCOMES.includes(outcome)) die(`--outcome 只能是 ${OUTCOMES.join(' / ')}`)
+  const result = runLocked(() => {
+    const runId = opt('--run', '') || currentRunId()
+    if (!runId) throw new Fail('没有进行中的 run：先 run-start', 1)
+    const runs = foldRuns()
+    const run = runs.find((r) => r.runId === runId)
+    if (!run) throw new Fail(`找不到 run ${runId}`, 1)
+    if (run.endedAt) throw new Fail(`run ${runId} 已经结束（${run.outcome}）`)
+    if (outcome === 'dispatched' && run.dispatches.length === 0) {
+      throw new Fail('outcome=dispatched 但本轮没有任何派工单：要么先 dispatch，要么如实记 no-action')
+    }
+    if (outcome !== 'dispatched' && !opt('--note', '')) throw new Fail(`${outcome} 必须带 --note（写清为什么这一轮没有派工）`)
+    append({ kind: 'run', event: 'end', runId, outcome, note: opt('--note', '') })
+    return { runId, outcome, count: run.dispatches.length }
+  })
+  console.log(`[run] ${result.runId} 结束：${result.outcome}（派工 ${result.count} 张）`)
+  process.exit(0)
+}
+
 // ---------- update ----------
 if (cmd === 'update') {
   const id = opt('--id')
@@ -203,7 +306,7 @@ if (cmd === 'update') {
   if (!id || !status) die('update 需要 --id 与 --status')
   if (!STATUSES.includes(status)) die(`--status 只能是 ${STATUSES.join(' / ')}`)
   const result = runLocked(() => {
-    const cur = fold().find((i) => i.id === id)
+    const cur = foldIssues().find((i) => i.id === id)
     if (!cur) throw new Fail(`找不到 ${id}`, 1)
     const expect = opt('--expect', '')
     if (expect && cur.status !== expect) throw new Fail(`乐观锁失败：${id} 当前是 ${cur.status}，不是 ${expect}（别人先改了，重新读一遍）`)
@@ -226,13 +329,55 @@ if (cmd === 'update') {
   process.exit(0)
 }
 
-// ---------- 只读命令 ----------
+// ---------- audit（设计保证：清单不完整就红） ----------
+if (cmd === 'audit') {
+  const issues = foldIssues()
+  const runs = foldRuns()
+  const dsps = dispatches()
+  const problems = []
+  const warnings = []
+  for (const r of runs) {
+    if (!r.endedAt) problems.push({ code: 'dangling-run', id: r.runId, msg: `run ${r.runId} 开了没结束（run-end 缺失）` })
+    if (r.endedAt && r.outcome === 'dispatched' && r.dispatches.length === 0) problems.push({ code: 'empty-dispatch-run', id: r.runId, msg: `run ${r.runId} 报 dispatched 但无派工单` })
+    if (r.endedAt && r.outcome !== 'dispatched' && !r.note) problems.push({ code: 'silent-no-action', id: r.runId, msg: `run ${r.runId} 无派工且没写原因` })
+  }
+  for (const d of dsps) {
+    for (const k of REQUIRED_BRIEF) if (!d.brief?.[k]) problems.push({ code: 'thin-brief', id: d.id, msg: `派工单 ${d.id} 缺 ${k}` })
+    const issue = issues.find((i) => i.id === d.issueId)
+    if (!issue) problems.push({ code: 'orphan-dispatch', id: d.id, msg: `派工单 ${d.id} 指向不存在的 issue ${d.issueId}` })
+    else if (['fixed', 'wontfix'].includes(issue.status) && !issue.evidence) problems.push({ code: 'closed-without-evidence', id: issue.id, msg: `${issue.id} 已关闭但没有证据` })
+  }
+  for (const i of issues) {
+    if (!i.runId) warnings.push({ code: 'issue-without-run', id: i.id, msg: `${i.id} 没有 run 记录（手工补记可以，但清单里追不到它是哪一轮）` })
+    if (i.status === 'routed' && !dsps.some((d) => d.issueId === i.id)) warnings.push({ code: 'routed-without-dispatch', id: i.id, msg: `${i.id} 是 routed 但没有派工单` })
+    if (i.status === 'routed' && i.updatedAt && Date.now() - Date.parse(i.updatedAt) > 30 * 60 * 1000) warnings.push({ code: 'stale-routed', id: i.id, msg: `${i.id} 已 routed 超过 30 分钟没推进` })
+  }
+  const report = { ledger: LEDGER, runs: runs.length, dispatches: dsps.length, issues: issues.length, problems, warnings }
+  if (has('--json')) {
+    console.log(JSON.stringify(report, null, 2))
+    process.exit(problems.length ? 1 : 0)
+  }
+  console.log(`\naudit · ${LEDGER}`)
+  console.log(`  runs ${runs.length} / dispatches ${dsps.length} / issues ${issues.length}`)
+  if (problems.length) {
+    console.log(`\n  ✗ 违规 ${problems.length}：`)
+    for (const p of problems) console.log(`    [${p.code}] ${p.msg}`)
+  } else console.log('\n  ✓ 清单完整：没有悬空 run、没有缺段的派工单、没有无证据关闭')
+  if (warnings.length) {
+    console.log(`\n  ⚠ 提醒 ${warnings.length}：`)
+    for (const w of warnings) console.log(`    [${w.code}] ${w.msg}`)
+  }
+  console.log('')
+  process.exit(problems.length ? 1 : 0)
+}
+
+// ---------- 只读 ----------
 function gitHead(dir) {
   const r = spawnSync('git', ['-C', dir, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' })
   return r.status === 0 ? r.stdout.trim() : ''
 }
 
-let items = fold()
+let items = foldIssues()
 if (cmd === 'get') {
   const id = opt('--id')
   if (!id) die('get 需要 --id')
@@ -268,25 +413,48 @@ if (cmd === 'list') {
   process.exit(0)
 }
 if (cmd === 'show') {
+  const runs = foldRuns()
+  const dsps = dispatches()
   const open = items.filter((i) => !['fixed', 'wontfix'].includes(i.status))
   if (has('--md')) {
-    console.log('## 问题台账\n')
-    console.log(`- 总 ${items.length} 条，未关闭 ${open.length} 条`)
-    console.log(`- 台账：\`${LEDGER}\`\n`)
+    console.log('## 管理清单\n')
+    console.log(`- 台账：\`${LEDGER}\``)
+    console.log(`- run ${runs.length} 轮 · 派工单 ${dsps.length} 张 · 问题 ${items.length} 条（未关闭 ${open.length}）\n`)
+    console.log('### 运行\n')
+    console.log('| run | 目标 | 结束 | 结果 | 派工 |')
+    console.log('|---|---|---|---|---|')
+    for (const r of runs) console.log(`| ${r.runId} | ${r.goal || '-'} | ${r.endedAt ?? '未结束'} | ${r.outcome ?? '-'} | ${r.dispatches.length} |`)
+    console.log('\n### 派工单\n')
+    if (!dsps.length) console.log('（无）')
+    else {
+      console.log('| id | 目标 skill | issue | 目标 | 验收 |')
+      console.log('|---|---|---|---|---|')
+      for (const d of dsps) console.log(`| ${d.id} | ${d.target} | ${d.issueId} | ${d.brief.goal} | ${d.brief.acceptance} |`)
+    }
+    console.log('\n### 问题\n')
     console.log('| id | 状态 | 严重度 | 类别 | 问题 | 归属 | 落地检查 | 证据 |')
     console.log('|---|---|---|---|---|---|---|---|')
     for (const i of items) console.log(`| ${i.id} | ${i.status} | ${i.severity} | ${i.class} | ${i.title} | ${i.owner || '-'} | ${i.enforcedBy || '-'} | ${i.evidence || '-'} |`)
+    console.log('\n### 证据\n')
+    const withEvidence = items.filter((i) => i.evidence || i.snapshot)
+    if (!withEvidence.length) console.log('（无）')
+    else {
+      console.log('| issue | 证据 | 版本 |')
+      console.log('|---|---|---|')
+      for (const i of withEvidence) console.log(`| ${i.id} | ${i.evidence || '-'} | ${i.snapshot || '-'} |`)
+    }
     process.exit(0)
   }
+  console.log(`\n运行 ${runs.length} 轮 / 派工单 ${dsps.length} 张 / 问题 ${items.length} 条（未关闭 ${open.length}）`)
+  for (const r of runs) console.log(`  ${r.runId}  ${(r.outcome ?? '进行中').padEnd(12)} 派工 ${r.dispatches.length}  ${r.goal}`)
+  for (const d of dsps) console.log(`  ${d.id} → ${d.target}  ${d.brief.goal}`)
   for (const i of items) {
-    console.log(`${i.id}  ${i.status.padEnd(11)} ${i.severity.padEnd(7)} ${i.class.padEnd(26)} ${i.title}`)
-    if (i.enforcedBy) console.log(`    enforcedBy: ${i.enforcedBy}`)
-    if (i.evidence) console.log(`    evidence:   ${i.evidence}`)
-    if (i.snapshot) console.log(`    snapshot:   ${i.snapshot}`)
-    if (i.history.length) console.log(`    history:    ${i.history.map((h) => `${h.from}→${h.to}`).join(' → ')}`)
+    console.log(`  ${i.id}  ${i.status.padEnd(11)} ${i.severity.padEnd(7)} ${i.class}`)
+    if (i.enforcedBy) console.log(`      enforcedBy: ${i.enforcedBy}`)
+    if (i.evidence) console.log(`      evidence:   ${i.evidence}`)
   }
-  console.log(`\n台账：${LEDGER}（未关闭 ${open.length}/${items.length}）`)
+  console.log(`\n台账：${LEDGER}`)
   process.exit(0)
 }
 
-die(`未知子命令：${cmd ?? '(空)'}；可用：add / update / list / get / show`)
+die(`未知子命令：${cmd ?? '(空)'}；可用：run-start / add / dispatch / run-end / update / audit / list / get / show`)
