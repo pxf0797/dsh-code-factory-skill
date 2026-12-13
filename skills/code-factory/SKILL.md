@@ -176,8 +176,8 @@ node $S/record.mjs show --dir . --md                   # 贴进 PR / 交付说�
 
 - `code-factory-check`：只读体检，发现新问题类后经 manager 派回本 skill；**本 skill 不反向调用它**。
 - `code-factory-manager`：派工与台账；本 skill 只交证据（`enforcedBy` + 命令输出），由它记账。
-- `orch`：多任务编排。要并行实现多个能力时用它，每个任务收尾跑 `gate.mjs --fast`。
-- `design-before-code`：阶段 2 的概念映射沿用它的做法（先确认术语，再写代码）。
+- `code-factory-intake` / `code-factory-report`：进单标准化、修完出报告；本 skill 只产出事实。
+- `orch` 并行任务收尾跑 `gate --fast`；`design-before-code` 提供阶段 2 的概念映射。
 - `agent-verify`：L6 的 rubric 与断言写法可复用其思路；本 skill 不复制它的脚本。
 
 ## 9. 安装与位置

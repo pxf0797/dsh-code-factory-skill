@@ -79,7 +79,7 @@ dsh-code-factory-skill/
 
 DSH 只把每个 skill 的 `description` 注入 catalog（常驻），正文按需加载。所以：
 
-- 家族建议 **≤5 个 skill**；超过就把最弱的并回 references。
+- 家族建议 **≤5 个 skill**；超过就把最弱的并回 references。当前已是 **5/5**（code-factory / check / manager / intake / report）——再加必须先合并。
 - `description` 写「一句定位 + 触发词」，不要写功能清单（catalog 会被撑长，且 500 字符是硬上限）。
 - 同一个家族里不要出现两个 skill 都能接同一句话的情况——模型会随便挑一个。
 

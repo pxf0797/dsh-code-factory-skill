@@ -12,6 +12,8 @@
 | `code-factory-check` 报出的新候选（≤3 条） | `code-factory` | 一次一条；带上指纹与复现命令 | 别把 3 条塞进一张单 |
 | 要验证某个产物 / 跑门禁 / 出证据 | `code-factory` | 目录、`--full`、验收：`gate-report.json` 状态 | 别让 manager 自己跑 |
 | 要新增/拆分/废弃一个 skill | **人**（manager 只记录） | 记录「为什么需要」，指向 `subskills.md` 三条判据 | 别自动创建 skill |
+| 用户给了一句问题/报错，没有分类 | `code-factory-intake` | 原话 + 位置 + 证据；产出标准卡 | 别让 manager 自己编 class |
+| 问题已 fixed，要证据包或修复台账 | `code-factory-report` | issue id 或 --all；写到 `.dsh/reports/` | 别手写报告 |
 | 家族触发词冲突、description 抢话 | **人**（manager 记一条 `skill` 类问题） | 冲突的两个 skill + 命中样例 | 别擅自改别人的 description |
 | 普通业务 bug / UI 问题 / 需求没稳 | **不归本家族** | 退回原请求，说明不在职责内 | 别硬套工厂流程 |
 | 台账里躺了 ≥14 天的 `blocked` | **人** | 列出等谁/等什么、已尝试路径 | 别自动重派（重派前必须换输入） |

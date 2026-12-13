@@ -19,6 +19,8 @@ skills/
   code-factory/            ← the factory itself: contract, gates, scaffolds, records
   code-factory-check/      ← read-only health scan: finds NEW problem classes, hands them to the manager
   code-factory-manager/    ← dispatch + issue ledger + status + evidence; does not do the work
+  code-factory-intake/     ← normalizes one raw problem into a standard problem card (before dispatch)
+  code-factory-report/     ← after a fix: standard problem report + repair ledger table
   _skeleton/               ← slot for the next sub-skill (never installed; copy it, rename it)
 tools/
   install.sh               ← links skills/* into ~/.dsh/skills (or copies, with --copy)
@@ -68,6 +70,8 @@ node $S/record.mjs show --md   # reviewable evidence + findings table
 | `code-factory-check` | read-only scan of correction gaps, run-record findings, gate skips; budgets 3 routes per scan | fix, edit checks, write the ledger |
 | `code-factory-manager` | route to the right skill, write the issue ledger (`~/.dsh/family/issues.jsonl`), track status + evidence | write code, run gates, decide technical approach |
 | `code-factory` | add checks, render templates, run gates, produce evidence | call check or manager |
+| `code-factory-intake` | normalize a raw problem (class/severity/level/evidence, dedupe probe) | write the ledger, fix, decide |
+| `code-factory-report` | render a per-issue report and a repair-ledger table from the ledger + run records | repair, dispatch, change the ledger |
 
 ```bash
 C=~/.dsh/skills/code-factory-check/scripts

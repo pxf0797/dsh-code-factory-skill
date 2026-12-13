@@ -90,6 +90,9 @@ node $M run-end --outcome dispatched
 node $M audit                                  # 清单完整性硬校验（违规 exit 1）
 node $M update --id iss-20261213-001 --status fixed --evidence "gate --full → X1 fail"
 node $M show --md                              # 四张清单
+R=~/.dsh/skills/code-factory-report/scripts
+node $R/report.mjs --issue iss-20261213-001 --dir <project>   # fixed 后写单条报告
+node $R/report.mjs --all --dir <project> --out 修复台账.md     # 收尾出修复台账
 ```
 
 ## 3.5 看状态（每次操作后都该看）
@@ -161,6 +164,8 @@ open ──► routed ──► in-progress ──► fixed
              code-factory-manager（状态 → fixed）
 ```
 
+- **intake → manager**：交标准问题卡；manager 用它 `add` / `dispatch`。
+- **manager → report**：`fixed` 后出单条报告；收尾 `--all` 出修复台账。
 - **manager → code-factory**：派工，不代做。
 - **check → manager**：交候选；manager 查重后才派。
 - **code-factory → 任何人**：不回调。干完只交证据，由 manager 记账。
@@ -175,7 +180,8 @@ open ──► routed ──► in-progress ──► fixed
 5. **台账只追加。** 记错了用 `update` 加一条说明，不改历史。
 6. **每轮必须有 run。** 先 `run-start`，最后 `run-end`；没有 run 的派工单不合法（`dispatch` 会拒绝）。
 7. **空轮也要留痕。** 没有新问题时 `run-end --outcome no-action --note "扫描 0 候选"`，不许悄悄结束。
-8. **不替 skill 做技术决策。** 「用 lint 还是类型」是 code-factory 的判断题，manager 只问「谁来做」。
+8. **fixed 之后出报告。** 调 `code-factory-report --issue <id> --dir <project>` 写 `.dsh/reports/<id>.md`；没有报告文件的 fixed 会被 `audit` 提醒。
+9. **不替 skill 做技术决策。** 「用 lint 还是类型」是 code-factory 的判断题，manager 只问「谁来做」。
 
 ## 7. references
 

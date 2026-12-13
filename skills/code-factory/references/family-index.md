@@ -7,6 +7,8 @@
 |---|---|---|---|---|---|---|
 | `code-factory` | 把一次性搭架子变成可重跑、可止损的代码工厂 | 建代码工厂 / 工厂模板 / 脚手架工厂 / 标准化新建服务 / code factory / software factory | 无（本家族根） | active | `node scripts/selftest.mjs` | `~/.dsh/skills/code-factory`（符号链接 → 仓库 `skills/code-factory`） |
 | `code-factory-check` | 体检：从纠正记录/运行记录/门禁缺口里找新问题类，交 manager 派单 | 检查有没有新问题 / 工厂体检 / 漏掉的检查 / 这个错是不是又出现了 | `code-factory`（经 manager） | active | `node scripts/selftest.mjs` | `~/.dsh/skills/code-factory-check`（符号链接） |
+| `code-factory-intake` | 把一句话问题规范成标准问题卡（class/severity/level/证据/去重探测） | 把问题整理成标准格式 / 转成问题卡 / 登记问题 / intake | 只读台账与项目文件；不写 | active | `node scripts/selftest.mjs` | `~/.dsh/skills/code-factory-intake`（符号链接） |
+| `code-factory-report` | 问题解决后出标准问题报告与修复台账 | 写问题报告 / 整理证据 / 修复台账 / fix report | 只读台账、运行记录、门禁报告 | active | `node scripts/selftest.mjs` | `~/.dsh/skills/code-factory-report`（符号链接） |
 | `code-factory-manager` | 家族调度与问题台账：分派、状态、证据；不干活 | 管理这些 skill / 家族状态 / 谁在做什么 / 问题台账 / 派给谁 | 只读 `code-factory` 的注册表；台账 `~/.dsh/family/issues.jsonl` | active | `node scripts/selftest.mjs` | `~/.dsh/skills/code-factory-manager`（符号链接） |
 
 ## 预留位（按需启用，不预建目录）

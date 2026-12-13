@@ -352,6 +352,10 @@ if (cmd === 'audit') {
     if (!i.runId) warnings.push({ code: 'issue-without-run', id: i.id, msg: `${i.id} 没有 run 记录（手工补记可以，但清单里追不到它是哪一轮）` })
     if (i.status === 'routed' && !dsps.some((d) => d.issueId === i.id)) warnings.push({ code: 'routed-without-dispatch', id: i.id, msg: `${i.id} 是 routed 但没有派工单` })
     if (i.status === 'routed' && i.updatedAt && Date.now() - Date.parse(i.updatedAt) > 30 * 60 * 1000) warnings.push({ code: 'stale-routed', id: i.id, msg: `${i.id} 已 routed 超过 30 分钟没推进` })
+    if (i.status === 'fixed' && String(i.scope || '').startsWith('/')) {
+      const rp = join(i.scope, '.dsh', 'reports', `${i.id}.md`)
+      if (!existsSync(rp)) warnings.push({ code: 'fixed-without-report', id: i.id, msg: `${i.id} 已 fixed 但没有 .dsh/reports/${i.id}.md（用 code-factory-report 生成）` })
+    }
   }
   const report = { ledger: LEDGER, runs: runs.length, dispatches: dsps.length, issues: issues.length, problems, warnings }
   if (has('--json')) {
