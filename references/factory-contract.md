@@ -89,25 +89,32 @@
 
 写入 `contract-report.json`；`gate.mjs` 读退出码，不读文本。
 
-## 运行记录（`.dsh/factory/<runId>.json`）
+## 运行记录（`.dsh/factory/<runId>.jsonl`）
 
-阶段 3–6 每次跑都写这个文件，用于**断点续跑**与止损判定（`attempts` 是止损条件的数据来源）。
+阶段 3–6 的事件都写进这个文件：**追加式 JSONL**，一行一个事件，只追加不修改。用 `record.mjs` 写，不要手改。
 
-```json
-{
-  "runId": "20261213-2130-billing",
-  "template": "service-basic",
-  "stage": 4,
-  "attempts": 2,
-  "lastGreen": { "stage": 3, "at": "2026-12-13T21:30:11+08:00" },
-  "gate": { "status": "pass_with_skips", "report": "gate-report.json" },
-  "notes": "阶段 4 第一次红：src/index.ts 端口校验缺失"
-}
+| kind | 记什么 | 谁写 |
+|---|---|---|
+| `meta` | runId / template / dir | `record.mjs init` |
+| `stage` | 阶段号 + `gate-report.json` 的状态与各层摘要（含 skip 原因） | `record.mjs stage` |
+| `decision` | 阶段 / 决策 / 理由 / 证据指针 / 结果 | `record.mjs decision` |
+| `finding` | 严重度 / 位置 / 问题 / 改法 / 证据 / 证据级 1–5 | `record.mjs finding` |
+| `verdict` | reviewer / pass·pass_with_issues·fail / blocker·major·minor 数 | `record.mjs verdict` |
+
+```jsonl
+{"ts":"2026-12-13T13:39:13Z","kind":"meta","runId":"20261213-2240-ledger","template":"service-basic","dir":"/abs/path"}
+{"ts":"...","kind":"stage","stage":5,"status":"pass_with_skips","summary":{"pass":4,"fail":0,"skip":2},"layers":[...]}
+{"ts":"...","kind":"finding","severity":"major","where":"src/index.ts:42","problem":"port=0 未被拒绝","fix":"...","evidence":"node -e ... → 返回对象","level":4}
 ```
 
 规则：
 
-- 重跑从「最后一个 `lastGreen.stage`」继续；阶段 1–2 不重跑（需求与判定已经确认过）。
-- `attempts` 每跑一次阶段 5 +1；到 `stopConditions.maxGateRounds` 即止损，转人工。
-- `runId` 由 `<YYYYMMDD-HHmm>-<serviceName>` 组成，一个目标目录一个 runId；换目标目录 = 新 runId。
-- 这个文件属于目标项目，跟着项目走（要进 `.gitignore` 还是提交由团队决定；默认建议提交，便于复盘）。
+- **追加式**：记错了不删，追加一条 supersede；历史要留。
+- `finding.severity = blocker` 必须 `level >= 4`，否则 `record.mjs` 直接拒绝（exit 2）。
+- `evidence` 只收指针：commit / PR / `file:line` / 命令+输出一行。
+- 重跑从最后一个 `stage.status` 非 fail 的阶段继续；阶段 1–2 不重跑。
+- `attempts`（止损用）取自 `stage` 行里阶段 5 的出现次数。
+- `runId` 由 `record.mjs init` 生成；当前 run 记在 `.dsh/factory/current`，后续命令不必重复传。
+- 交付时 `record.mjs show --md` 导出 Markdown，贴进 PR 或交付说明。
+
+字段语义与反模式见 `evidence-record.md`。

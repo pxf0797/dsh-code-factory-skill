@@ -35,6 +35,8 @@ user-invocable: true
 - **需求还没稳定** → 阶段 2 被打回 2 次就停（这就是「先别盖工厂」）。
 - 只是代码评审 → 那是 review 的职责，不是工厂。
 
+**怎么被唤起**：DSH 里只有三条路——模型读 `description` 自己加载（概率性）、用户敲 `/code-factory`（确定）、插件事件（要额外组件）。想提高自动触发率只能改 `description`（用用户原话做触发词 + 写清「不用于」）；抽测方法见 `references/triggers.md`。
+
 ## 1. 六阶段
 
 | # | 阶段 | 输入 | 动作 | 产物 | 门禁（不过就停） |
@@ -65,6 +67,11 @@ node $S/verify-artifact.mjs --dir . --factory factory.json
 
 # 看当前所有检查（内置 L0–L6 + 契约里的 extraChecks）
 node $S/gate.mjs --list-checks
+
+# 记录验证证据与问题（追加式），交付时导出 Markdown
+node $S/record.mjs init --dir . --template service-basic
+node $S/record.mjs stage --dir . --stage 5
+node $S/record.mjs show --dir . --md
 
 # 自检这套工厂自己还能不能跑（改脚本后必跑）
 node $S/selftest.mjs
@@ -122,6 +129,24 @@ node $S/selftest.mjs
 - 必须更新 `references/family-index.md`；带脚本的子 skill 自带 selftest。
 - 家族 ≤5 个；出现第 2 个 skill 时要定「一 skill 一仓库」还是 monorepo。详见 `references/subskills.md`。
 
+## 5.6 记录证据与问题
+
+验证之后只留两样东西：**证据**（指针）与**问题**（finding）。都写进目标项目的 `.dsh/factory/<runId>.jsonl`，追加式，不手改。
+
+```bash
+S=~/.dsh/skills/code-factory/scripts
+node $S/record.mjs init    --dir . --template service-basic
+node $S/record.mjs stage   --dir . --stage 5          # 自动读 gate-report.json
+node $S/record.mjs decision --dir . --phase implement --decision "..." --evidence "commit 3a9f1c2" --result "tests green"
+node $S/record.mjs finding --dir . --severity major --where "src/index.ts:42" --problem "..." --evidence "cmd → 输出" --level 4
+node $S/record.mjs verdict --dir . --reviewer <agent> --verdict pass_with_issues --major 1
+node $S/record.mjs show --dir . --md                   # 贴进 PR / 交付说明
+```
+
+- `evidence` 只收指针（commit / PR / `file:line` / 命令+输出），禁止散文。
+- `blocker` 必须 `--level >= 4`（真跑过），否则脚本直接拒绝。
+- 交付时：有 blocker 不交付；有 skip 必须逐条复述「未执行」。详见 `references/evidence-record.md`。
+
 ## 6. references（按需读，不要一次全读）
 
 | 文件 | 内容 | 什么时候读 |
@@ -134,6 +159,8 @@ node $S/selftest.mjs
 | `references/extending.md` | 加硬性检查的三问五步、extraChecks 字段、退役规则 | 每次要给 gate 加一条检查时 |
 | `references/subskills.md` | 子 skill 拆分判据、命名、注册表、仓库形态、废弃 | 想新开一个 skill 时 |
 | `references/family-index.md` | 家族注册表（当前只有 code-factory） | 增删任何 skill 时 |
+| `references/triggers.md` | 三条触发路径、信号表、description 写法、抽测方法 | 发现「该加载却没加载」时 |
+| `references/evidence-record.md` | gate/契约/运行记录三者的分工、字段规则、交付用法 | 每次验证结束、要交付时 |
 
 ## 7. 不做清单（scope out）
 

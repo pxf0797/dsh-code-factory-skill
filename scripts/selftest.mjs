@@ -9,7 +9,7 @@
  * 非法输入被拒绝。不验业务代码质量（那是 L6 verifier 的事）。
  */
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, rmSync, readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -17,6 +17,7 @@ const root = resolve(new URL('..', import.meta.url).pathname)
 const SCAFFOLD = join(root, 'scripts/scaffold.mjs')
 const GATE = join(root, 'scripts/gate.mjs')
 const VERIFY = join(root, 'scripts/verify-artifact.mjs')
+const RECORD = join(root, 'scripts/record.mjs')
 const NODE = process.execPath
 
 const results = []
@@ -146,6 +147,22 @@ try {
     if (x.length !== 2 || !x.some((l) => l.status === 'fail')) throw new Error(`X 层异常：${JSON.stringify(x.map((l) => [l.id, l.status]))}`)
     writeFileSync(fp, orig)
     return 'ok=0, bad=1'
+  })
+  // 10 运行记录：证据与问题可追加；blocker 必须真跑过
+  check('record.mjs 记录证据与问题，blocker 需 level>=4', () => {
+    const rid = 'selftest-run'
+    const g = run(GATE, ['--full', '--dir', demo], demo)
+    expectCode(g, 0, 'record-gate')
+    expectCode(run(RECORD, ['init', '--dir', demo, '--run-id', rid, '--template', 'service-basic'], demo), 0, 'record-init')
+    expectCode(run(RECORD, ['stage', '--dir', demo, '--run-id', rid, '--stage', '5'], demo), 0, 'record-stage')
+    expectCode(run(RECORD, ['finding', '--dir', demo, '--run-id', rid, '--severity', 'blocker', '--where', 'src/index.ts:1', '--problem', 'x', '--evidence', 'y', '--level', '3'], demo), 2, 'record-blocker-level3')
+    expectCode(run(RECORD, ['finding', '--dir', demo, '--run-id', rid, '--severity', 'major', '--where', 'src/index.ts:1', '--problem', 'x', '--evidence', 'cmd → out', '--level', '4'], demo), 0, 'record-major')
+    expectCode(run(RECORD, ['verdict', '--dir', demo, '--run-id', rid, '--reviewer', 't', '--verdict', 'pass_with_issues', '--major', '1'], demo), 0, 'record-verdict')
+    const show = run(RECORD, ['show', '--dir', demo, '--run-id', rid, '--md'], demo)
+    expectCode(show, 0, 'record-show')
+    if (!show.out.includes('运行记录')) throw new Error('show --md 输出异常')
+    if (!existsSync(join(demo, '.dsh', 'factory', `${rid}.jsonl`))) throw new Error('jsonl 未生成')
+    return 'init/stage/finding/verdict/show ok；blocker L3 被拒'
   })
 } finally {
   rmSync(base, { recursive: true, force: true })
