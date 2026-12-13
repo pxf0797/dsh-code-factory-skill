@@ -6,6 +6,8 @@
 | skill | 定位 | 触发 | 依赖 | 状态 | 自检 | 安装位置 |
 |---|---|---|---|---|---|---|
 | `code-factory` | 把一次性搭架子变成可重跑、可止损的代码工厂 | 建代码工厂 / 工厂模板 / 脚手架工厂 / 标准化新建服务 / code factory / software factory | 无（本家族根） | active | `node scripts/selftest.mjs` | `~/.dsh/skills/code-factory`（符号链接 → 仓库 `skills/code-factory`） |
+| `code-factory-check` | 体检：从纠正记录/运行记录/门禁缺口里找新问题类，交 manager 派单 | 检查有没有新问题 / 工厂体检 / 漏掉的检查 / 这个错是不是又出现了 | `code-factory`（经 manager） | active | `node scripts/selftest.mjs` | `~/.dsh/skills/code-factory-check`（符号链接） |
+| `code-factory-manager` | 家族调度与问题台账：分派、状态、证据；不干活 | 管理这些 skill / 家族状态 / 谁在做什么 / 问题台账 / 派给谁 | 只读 `code-factory` 的注册表；台账 `~/.dsh/family/issues.jsonl` | active | `node scripts/selftest.mjs` | `~/.dsh/skills/code-factory-manager`（符号链接） |
 
 ## 预留位（按需启用，不预建目录）
 

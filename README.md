@@ -3,12 +3,16 @@
 A monorepo of [DeepSeek Harness](https://github.com/deepseek-ai) (DSH) skills around one idea: **turn one-off scaffolding into a re-runnable code factory** — a product contract, layered gates that can actually fail, and stop conditions that keep you from automating a loop you don't trust yet.
 
 > Factory = contract + gates + triggers. The template is just material.
+>
+> Three skills, one direction: **check** finds → **manager** dispatches and records → **code-factory** builds. No skill calls back upstream, so the loop cannot recurse; each problem class is routed at most once (unless its check is retired).
 
 ## Layout
 
 ```
 skills/
-  code-factory/            ← the active skill (SKILL.md + references + scripts + templates)
+  code-factory/            ← the factory itself: contract, gates, scaffolds, records
+  code-factory-check/      ← read-only health scan: finds NEW problem classes, hands them to the manager
+  code-factory-manager/    ← dispatch + issue ledger + status + evidence; does not do the work
   _skeleton/               ← slot for the next sub-skill (never installed; copy it, rename it)
 tools/
   install.sh               ← links skills/* into ~/.dsh/skills (or copies, with --copy)
@@ -50,6 +54,24 @@ node $S/record.mjs show --md   # reviewable evidence + findings table
 - **Evidence and findings.** `record.mjs` appends to `.dsh/factory/<runId>.jsonl`: gate stages, decisions, findings, verdicts. A `blocker` must carry a level-4+ proof (command + real output) or the script refuses it.
 - **Sub-skill discipline.** `references/subskills.md` + `references/family-index.md` decide when a new skill is justified, how it is named, installed and deprecated.
 - **Honest triggers.** A DSH skill cannot subscribe to events: the model loads it from `description`, or the user types `/code-factory`. `references/triggers.md` explains the three paths and how to measure the hit rate.
+
+## The three roles
+
+| skill | does | never does |
+|---|---|---|
+| `code-factory-check` | read-only scan of correction gaps, run-record findings, gate skips; budgets 3 routes per scan | fix, edit checks, write the ledger |
+| `code-factory-manager` | route to the right skill, write the issue ledger (`~/.dsh/family/issues.jsonl`), track status + evidence | write code, run gates, decide technical approach |
+| `code-factory` | add checks, render templates, run gates, produce evidence | call check or manager |
+
+```bash
+C=~/.dsh/skills/code-factory-check/scripts
+M=~/.dsh/skills/code-factory-manager/scripts
+
+node $C/scan.mjs --dir .                 # candidates, with budget and dedupe against the ledger
+node $M add --class port-zero --title "port=0 未被拒绝" --evidence "scan: open-finding" --owner code-factory
+node $M update --id iss-... --status routed --enforcedBy "extraChecks[name=port-guard]"
+node $M show --md                        # ledger as a table
+```
 
 ## Development workflow
 

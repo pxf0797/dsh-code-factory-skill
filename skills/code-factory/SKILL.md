@@ -153,7 +153,7 @@ node $S/record.mjs show --dir . --md                   # 贴进 PR / 交付说�
 |---|---|---|
 | `references/gate-matrix.md` | L0–L6 完整矩阵、本机实测、缺工具措辞 | 第一次跑门禁 / 换机器时 |
 | `references/factory-contract.md` | `factory.json` 字段、规则、腐坏示例 | 写或改契约时 |
-| `references/correction-map.md` | 纠正→检查映射表 + 升级路径 | 每次人工纠正之后 |
+| `references/correction-map.md` | 纠正→检查映射表（模板；复制到项目 `.dsh/factory/`） | 每次人工纠正之后 |
 | `references/anti-patterns.md` | 3 致命 + 6 常见 + 止损信号 | 阶段 1 判定、阶段 5 复盘 |
 | `references/template-catalog.md` | 模板清单、新增模板 4 步、模板禁入项 | 选模板 / 加模板时 |
 | `references/extending.md` | 加硬性检查的三问五步、extraChecks 字段、退役规则 | 每次要给 gate 加一条检查时 |
@@ -174,9 +174,11 @@ node $S/record.mjs show --dir . --md                   # 贴进 PR / 交付说�
 
 ## 8. 与现有 skill 的关系
 
-- `orch`：多任务编排。工厂里要并行多个能力实现时用它，每个任务收尾跑 `gate.mjs --fast`；orch 的 verifier 可直接读 `gate-report.json`。
-- `design-before-code`：阶段 2 的概念映射直接沿用它的做法（先确认术语，再写代码）。
-- `agent-verify`：L6 的 rubric 与断言写法可复用它的评分思路；本 skill 不复制它的脚本依赖。
+- `code-factory-check`：只读体检，发现新问题类后经 manager 派回本 skill；**本 skill 不反向调用它**。
+- `code-factory-manager`：派工与台账；本 skill 只交证据（`enforcedBy` + 命令输出），由它记账。
+- `orch`：多任务编排。要并行实现多个能力时用它，每个任务收尾跑 `gate.mjs --fast`。
+- `design-before-code`：阶段 2 的概念映射沿用它的做法（先确认术语，再写代码）。
+- `agent-verify`：L6 的 rubric 与断言写法可复用其思路；本 skill 不复制它的脚本。
 
 ## 9. 安装与位置
 

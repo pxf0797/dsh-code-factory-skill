@@ -1,0 +1,124 @@
+---
+name: code-factory-manager
+description: "代码工厂家族的调度与台账：只分派任务、记问题、跟踪状态与证据，不亲自干活。触发：管理这些 skill、家族状态、现在谁在做什么、问题台账、这些问题的进展、派给谁做、skill 家族治理。不用于：写代码、建工厂、加检查、改模板、跑门禁（那些是 code-factory 的活）。"
+user-invocable: true
+---
+
+# Code Factory Manager · 家族调度与台账
+
+> 一句话：**它只回答三个问题——这件事该谁做、现在卡在哪、凭什么说做完了。**
+> 它不写代码、不改模板、不跑门禁、不加检查。动手的一律转交，自己只留一张派工单和一行账。
+
+## 0. 边界（先记住这个再往下读）
+
+| 做 | 不做 |
+|---|---|
+| 判定「这件事归哪个 skill」 | 写实现、改模板、加检查 |
+| 出派工单（目标、验收、产物、预算） | 亲自跑 `gate.mjs` / `scaffold.mjs` |
+| 记问题、改状态、存证据指针 | 替被派发的 skill 决定方案 |
+| 汇总家族健康度（未关闭问题、过期 skill） | 修改其它 skill 的文件 |
+
+判断口径：**只要这件事会产生「文件内容的变化」，就不归 manager。** manager 的产物只有三类：派工单、台账行、汇总。
+
+## 1. 三张表撑起全部职责
+
+| 表 | 位置 | 谁写 | 作用 |
+|---|---|---|---|
+| 家族注册表 | `~/.dsh/skills/code-factory/references/family-index.md` | 人（加 skill 时） | 谁属于这个家族、装在哪、自检命令 |
+| 问题台账 | `~/.dsh/family/issues.jsonl`（`$DSH_FAMILY_LEDGER` 可改） | `issues.mjs` | 每个问题的状态、归属、落地检查、证据 |
+| 派工单 | 不落盘（贴在对话里）或写进目标项目的 `.dsh/factory/<runId>.jsonl` | manager 自己 | 交给被派发 skill 的最小上下文 |
+
+台账是**追加式 JSONL**：新增写一条 `add`，状态变化写一条 `update`，读取时按 id 折叠。不要手改，不要删行。
+
+## 2. 分派流程（五步，每步都有物理产物）
+
+1. **识别信号**：用户说了什么、`code-factory-check` 报了哪些候选、台账里有没有超期未动的问题。
+2. **定归属**：查 `references/routing.md` 的信号表。归不了的，不要硬派——标 `blocked` 并写清缺什么信息。
+3. **查重**：`issues.mjs list --status open,routed`。同一 `class`（指纹）已有未关闭项 → 不新建，改为 `update` 现有项。
+4. **出派工单**：五段式，缺一段就是没派清楚：
+
+   ```
+   目标：<一句话，可验收>
+   输入：<文件/提交/报告路径，不要贴正文>
+   验收：<命令 + 期望退出码，或可判定的条件>
+   产物：<写到哪>
+   不做：<禁止顺手改的范围>
+   ```
+
+5. **收证据改状态**：被派发的 skill 回来后，用它的证据（commit / `file:line` / 命令输出）把台账从 `routed` 推到 `in-progress`、`fixed` 或 `blocked`。**没有证据不许 `fixed`**——脚本会拒绝。
+
+## 3. 命令速查
+
+```bash
+M=~/.dsh/skills/code-factory-manager/scripts/issues.mjs
+
+node $M add --class no-todo --title "src 里出现 TODO" --scope project:$(pwd) \
+  --severity minor --owner code-factory --where "src/index.ts:42" --evidence "grep -n TODO src → 1 处"
+node $M update --id iss-20261213-001 --status routed --enforcedBy "extraChecks[name=no-todo]"
+node $M update --id iss-20261213-001 --status fixed --evidence "gate.mjs --full → X1 pass"
+node $M list --status open,routed
+node $M show --md            # 贴进周报 / 交付说明
+```
+
+## 4. 状态机（脚本强制）
+
+```
+open ──► routed ──► in-progress ──► fixed
+  │         │            │
+  └─────────┴────────────┴──► blocked ──► in-progress / open / wontfix
+                fixed ──► open（回归）
+                wontfix ──► open（推翻了当初的判断）
+```
+
+| 状态 | 含义 | 进入条件 |
+|---|---|---|
+| `open` | 已记录，未派 | 有 class + title |
+| `routed` | 已派给某个 skill | 有派工单 + owner |
+| `in-progress` | 对方已开工 | 有对应 runId 或 branch |
+| `fixed` | 已修好 | **必须有 evidence 指针** |
+| `blocked` | 卡住 | 必须写清等谁/等什么 |
+| `wontfix` | 决定不修 | 必须写原因，30 天后可重开 |
+
+## 5. 与另外两个 skill 的关系（单向，不许成环）
+
+```
+用户/定时 ──► code-factory-check（发现新问题，出候选）
+                    │ 候选 ≤3 条
+                    ▼
+             code-factory-manager（查重 → 派工单 → 记账）
+                    │ 一次一条
+                    ▼
+             code-factory（加检查 / 改模板 / 跑门禁）
+                    │ 回填 enforcedBy + evidence
+                    ▼
+             code-factory-manager（状态 → fixed）
+```
+
+- **manager → code-factory**：派工，不代做。
+- **check → manager**：交候选；manager 查重后才派。
+- **code-factory → 任何人**：不回调。干完只交证据，由 manager 记账。
+- **禁止**：manager 调 check 做验证（那是 gate + verifier 的职责）；check 直接改代码；code-factory 反过来触发 check。
+
+## 6. 硬规则
+
+1. **不执行。** manager 的运行记录里不应出现「我改了什么文件」。出现即越界。
+2. **一次只派一件事。** 一次给一个 skill 派 3 件 = 三件都做不深。
+3. **没有验收判据不派。** 「优化一下」不是派工单。
+4. **没有证据不 `fixed`。** 脚本强制；绕过去等于把假绿写进台账。
+5. **台账只追加。** 记错了用 `update` 加一条说明，不改历史。
+6. **不替 skill 做技术决策。** 「用 lint 还是类型」是 code-factory 的判断题，manager 只问「谁来做」。
+
+## 7. references
+
+| 文件 | 内容 | 什么时候读 |
+|---|---|---|
+| `references/routing.md` | 信号 → 归属 对照表、升级到人的条件 | 每次要派活/判归属时 |
+| `references/issue-ledger.md` | 台账字段、指纹规则、状态迁移细则、证据规范 | 第一次记账 / 状态推不动时 |
+
+## 8. 不做清单
+
+- ❌ 不写代码、不改模板、不加检查、不跑门禁。
+- ❌ 不调 `code-factory-check` 做验证（验证是 gate + verifier 的活）。
+- ❌ 不维护第二份家族注册表（注册表在 `code-factory/references/family-index.md`，本 skill 只读）。
+- ❌ 不做项目管理（排期/工时/OKR）；它只管「问题 → 谁 → 状态 → 证据」这一条线。
+- ❌ 不自动创建 skill；新增 skill 走 `code-factory/references/subskills.md` 的流程。

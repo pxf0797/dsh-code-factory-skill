@@ -19,6 +19,7 @@
 | 前缀 | 用途 | 例子 |
 |---|---|---|
 | `code-factory-<stack>` | 栈包：拥有自己的 templates 与 extraChecks 预设 | `code-factory-python` |
+| `code-factory-<role>` | 角色包：只承担一种职责，互相单向依赖 | `code-factory-check`（发现）、`code-factory-manager`（调度） |
 | `verify-<app>` | 项目验证：每个 app 一份，永不共用 | `verify-billing-web` |
 | `code-factory-<domain>` | 领域包（如数据管道） | `code-factory-etl` |
 
