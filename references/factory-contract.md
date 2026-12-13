@@ -39,6 +39,28 @@
 | `gates` | 否 | 哪些层启用；缺省全开 |
 | `stopConditions` | 否 | 止损阈值，供 SKILL.md 的阶段 4/5 判读 |
 
+## extraChecks（自定义硬性检查）
+
+除了内置 L0–L5，契约还能声明项目自己的检查。加一条 = 加一个对象，不需要改 skill 代码。
+
+```json
+"extraChecks": [
+  { "name": "no-console", "cmd": "node", "args": ["scripts/check-no-console.mjs"], "when": "always" },
+  { "name": "bundle-size", "cmd": "node", "args": ["scripts/check-size.mjs", "--max", "200kb"], "when": "full" }
+]
+```
+
+| 字段 | 必填 | 语义 |
+|---|---|---|
+| `name` | 是 | 报告里的层名（`X1`、`X2` 由位置自动编号） |
+| `cmd` | 是 | 可执行命令；找不到时记 **skip + 「未执行」**（不是 pass） |
+| `args` | 否 | 字符串数组 |
+| `when` | 否 | `always`（fast 也跑）或 `full`（默认） |
+
+判定：**exit 0 = pass，非 0 = fail**。查看全部检查：`node scripts/gate.mjs --list-checks`。
+
+加检查的纪律（三问、证明会红、退役）见 `extending.md`。
+
 ## 规则（违反即视为契约腐坏）
 
 1. **改模板必须同 PR 改 `factory.json`**：新增文件 +1 条；改名同时改路径；删文件同时删条目。

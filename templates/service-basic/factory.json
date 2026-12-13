@@ -7,19 +7,32 @@
   "requiredArtifacts": [
     {
       "path": "package.json",
-      "mustContain": ["\"name\": \"{{serviceName}}\""]
+      "mustContain": [
+        "\"name\": \"{{serviceName}}\""
+      ]
     },
     {
       "path": "src/index.ts",
-      "mustExport": ["start", "SERVICE_NAME", "log", "ERROR_CODES"]
+      "mustExport": [
+        "start",
+        "SERVICE_NAME",
+        "log",
+        "ERROR_CODES"
+      ]
     },
     {
       "path": "test/index.test.ts",
-      "mustContain": ["node:test", "start("]
+      "mustContain": [
+        "node:test",
+        "start("
+      ]
     },
     {
       "path": "AGENTS.md",
-      "mustContain": ["## 运行", "## 不可商量的约定"]
+      "mustContain": [
+        "## 运行",
+        "## 不可商量的约定"
+      ]
     }
   ],
   "gates": {
@@ -33,5 +46,6 @@
   "stopConditions": {
     "maxGateRounds": 3,
     "unmodifiedFileRatio": 0.3
-  }
+  },
+  "extraChecks": []
 }

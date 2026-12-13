@@ -63,6 +63,9 @@ node $S/gate.mjs --full --dir . --json gate-report.json
 # 只跑契约
 node $S/verify-artifact.mjs --dir . --factory factory.json
 
+# 看当前所有检查（内置 L0–L6 + 契约里的 extraChecks）
+node $S/gate.mjs --list-checks
+
 # 自检这套工厂自己还能不能跑（改脚本后必跑）
 node $S/selftest.mjs
 ```
@@ -78,6 +81,7 @@ node $S/selftest.mjs
 | L4 构建 | `gate.mjs` | `npm run build` = 0 | 无脚本 → skip |
 | L5 契约 | `verify-artifact.mjs` | 0 missing / 0 违规 | 有 `factory.json` 时不可 skip |
 | L6 质量 | 子 agent | rubric 无 blocker | 不能派 → 人工确认并写明 |
+| X1…Xn 自定义 | `gate.mjs` | `factory.json` 的 `extraChecks`：exit 0 = pass | 命令不存在 → skip + 「未执行」 |
 
 **合成规则**：任一 fail → `fail`（退出码 1）；有 skip → `pass_with_skips`；全 pass → `pass`。
 
@@ -100,6 +104,23 @@ node $S/selftest.mjs
 6. **verifier 只在门禁全非 fail 后跑。** 顺序反了就是花钱买 lint 能查的问题。
 7. **写者不自审。** 改过这批代码的 agent 没有核准权；L6 必须换 agent，且它只报不修。
 8. **finding 必须有 run 证据。** 没跑过的观察只能进「未验证清单」，不能当 blocker；证据确信度低于第 4 级（真跑了）不许拦交付。
+9. **新检查先证明会红。** 没在真实历史错误上演示过「它会红」的检查不许进 gate；退役一条也要在 `correction-map.md` 留「已退役 + 日期 + 原因」。
+
+## 5.5 扩展：加检查、加子 skill
+
+**加硬性检查**（一次一条，先证明会红）：
+
+1. 同一错误 ≥2 次才物化；能写成类型 / lint / 测试就不写自定义检查。
+2. 首选 `factory.json` 的 `extraChecks`（exit 0 = pass，非 0 = fail，`when: always|full`）——不动 skill 代码。
+3. 用一条历史错误复现「它会红」，commit 记进 `correction-map.md` 的 `provenBy`。
+4. 核对：`node $S/gate.mjs --list-checks` 能看到它。详见 `references/extending.md`。
+
+**加子 skill**（三条同时成立才拆：触发不同 / 可独立使用 / 正文 >1 页）：
+
+- 命名 `code-factory-<stack>` 或 `verify-<app>`；`description` ≤500 字符，触发词不与家族成员重复。
+- 不复制 gate / 契约逻辑：用绝对路径引用父 skill 的脚本。
+- 必须更新 `references/family-index.md`；带脚本的子 skill 自带 selftest。
+- 家族 ≤5 个；出现第 2 个 skill 时要定「一 skill 一仓库」还是 monorepo。详见 `references/subskills.md`。
 
 ## 6. references（按需读，不要一次全读）
 
@@ -108,8 +129,11 @@ node $S/selftest.mjs
 | `references/gate-matrix.md` | L0–L6 完整矩阵、本机实测、缺工具措辞 | 第一次跑门禁 / 换机器时 |
 | `references/factory-contract.md` | `factory.json` 字段、规则、腐坏示例 | 写或改契约时 |
 | `references/correction-map.md` | 纠正→检查映射表 + 升级路径 | 每次人工纠正之后 |
-| `references/anti-patterns.md` | 3 致命 + 5 常见 + 止损信号 | 阶段 1 判定、阶段 5 复盘 |
+| `references/anti-patterns.md` | 3 致命 + 6 常见 + 止损信号 | 阶段 1 判定、阶段 5 复盘 |
 | `references/template-catalog.md` | 模板清单、新增模板 4 步、模板禁入项 | 选模板 / 加模板时 |
+| `references/extending.md` | 加硬性检查的三问五步、extraChecks 字段、退役规则 | 每次要给 gate 加一条检查时 |
+| `references/subskills.md` | 子 skill 拆分判据、命名、注册表、仓库形态、废弃 | 想新开一个 skill 时 |
+| `references/family-index.md` | 家族注册表（当前只有 code-factory） | 增删任何 skill 时 |
 
 ## 7. 不做清单（scope out）
 

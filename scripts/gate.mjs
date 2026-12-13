@@ -39,6 +39,39 @@ const factoryPath = factoryArg
 const reportPath = resolve(dir, opt('--json', 'gate-report.json'))
 const skillRoot = resolve(new URL('..', import.meta.url).pathname)
 
+// ---------- 载入契约（extraChecks 与 --list-checks 都要用） ----------
+let factoryJson = null
+if (factoryPath && existsSync(factoryPath)) {
+  try {
+    factoryJson = JSON.parse(readFileSync(factoryPath, 'utf8'))
+  } catch (e) {
+    console.error(`[gate] factory.json 不是合法 JSON：${e.message}`)
+    process.exit(2)
+  }
+}
+
+const BASE_CHECKS = [
+  ['L0', 'syntax', 'node --check src/**', 'always'],
+  ['L1', 'type', 'tsc --noEmit', 'always'],
+  ['L2', 'lint', 'eslint .', 'always'],
+  ['L3', 'test', 'node --test / pytest -q', 'always'],
+  ['L4', 'build', 'npm run build', 'full'],
+  ['L5', 'contract', 'verify-artifact.mjs', 'full'],
+  ['L6', 'quality', 'agent verifier（不在 gate.mjs 内）', 'manual'],
+]
+
+if (hasFlag('--list-checks')) {
+  console.log(`\ncode-factory checks · ${dir}`)
+  console.log('  内置层：')
+  for (const [id, name, cmd, when] of BASE_CHECKS) console.log(`    ${id}  ${name.padEnd(9)} ${when.padEnd(6)} ${cmd}`)
+  const ex = factoryJson?.extraChecks
+  console.log('  自定义检查（factory.json extraChecks）：')
+  if (!Array.isArray(ex) || ex.length === 0) console.log('    （无）')
+  else ex.forEach((c, i) => console.log(`    X${i + 1}  ${String(c?.name ?? 'unnamed').padEnd(9)} ${(c?.when ?? 'full').padEnd(6)} ${[c?.cmd, ...(c?.args ?? [])].join(' ')}`))
+  console.log('')
+  process.exit(0)
+}
+
 const layers = []
 const LEVELS = { PASS: 'pass', FAIL: 'fail', SKIP: 'skip' }
 const record = (id, name, status, cmd, code, note = '', durationMs = 0) =>
@@ -206,6 +239,29 @@ if (mode !== 'full') {
 } else {
   const r = run(process.execPath, [join(skillRoot, 'scripts', 'verify-artifact.mjs'), '--dir', dir, '--factory', factoryPath], 'L5')
   record('L5', 'contract', r.status, 'verify-artifact.mjs', r.code, r.note || trim(r.out), r.ms)
+}
+
+// ---------- X 自定义检查（factory.json.extraChecks；默认只在 --full 跑） ----------
+const extraChecks = factoryJson?.extraChecks
+if (extraChecks !== undefined && !Array.isArray(extraChecks)) {
+  record('X', 'extra', LEVELS.FAIL, 'factory.json.extraChecks', null, 'extraChecks 必须是数组')
+} else if (Array.isArray(extraChecks)) {
+  extraChecks.forEach((c, i) => {
+    const id = `X${i + 1}`
+    const name = typeof c?.name === 'string' && c.name ? c.name : `extra-${i + 1}`
+    const when = c?.when === 'always' ? 'always' : 'full'
+    if (mode !== 'full' && when !== 'always') {
+      record(id, name, LEVELS.SKIP, String(c?.cmd ?? '?'), null, 'fast 模式不跑（when=full）')
+      return
+    }
+    if (typeof c?.cmd !== 'string' || !c.cmd) {
+      record(id, name, LEVELS.FAIL, '?', null, 'extraChecks 条目缺少 cmd')
+      return
+    }
+    const args = Array.isArray(c.args) ? c.args.map(String) : []
+    const r = run(c.cmd, args, id)
+    record(id, name, r.status, [c.cmd, ...args].join(' '), r.code, r.note || trim(r.out), r.ms)
+  })
 }
 
 // ---------- 汇总 ----------

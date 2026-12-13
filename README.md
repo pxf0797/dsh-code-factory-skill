@@ -54,11 +54,14 @@ references/factory-contract.md factory.json schema, run record, drift example
 references/correction-map.md  correction → layer map (with enforcedBy / provenBy)
 references/anti-patterns.md   3 fatal + 6 common anti-patterns, stop conditions
 references/template-catalog.md templates, how to add one, what must stay out
+references/extending.md      how to add a hard check (3 questions, 5 steps), extraChecks, retirement
+references/subskills.md      when to split a skill, naming, registry, repo shape, deprecation
+references/family-index.md   the skill-family registry
 templates/service-basic/      5-file zero-dependency Node/TS service
 scripts/gate.mjs              layered gate runner (node --test / pytest aware)
 scripts/scaffold.mjs          template renderer
 scripts/verify-artifact.mjs   contract checker
-scripts/selftest.mjs          8 checks, incl. "break the contract → gate must go red"
+scripts/selftest.mjs          9 checks, incl. "break the contract → gate must go red"
 ```
 
 ## Design notes
@@ -68,10 +71,12 @@ scripts/selftest.mjs          8 checks, incl. "break the contract → gate must 
 - **The verifier never edits.** L6 (agent review) only reports; findings must carry a command and its real output. "I read the code, looks risky" is level 1 of 5 and is worthless as a blocker.
 - **Green gates do not authorize delivery.** A run also needs one proof against the real entry point.
 - **The skill owns judgment, scripts own determinism.** Anything that can be an `exit code` lives in a script, not in prose.
+- **Checks grow one at a time.** Add project-specific hard checks via `factory.json` → `extraChecks` (a command whose exit 0 means pass), prove each one goes red on a real past mistake, then log it in `correction-map.md`. No skill code changes needed. `gate.mjs --list-checks` shows what is active.
+- **Sub-skills have a registry.** `references/subskills.md` + `family-index.md` decide when a new skill is justified (different trigger / usable alone / more than a page), how it is named and installed, and how it is deprecated. Family size is capped at 5.
 
 ## Verified on
 
-macOS, Node v25.6.1, 2026-12-13: `selftest.mjs` 8/8; scaffolded demo → `gate --full` = `pass_with_skips` (L1/L2 skipped because `tsc` and `eslint` were not installed — reported as "not executed", not as pass). L0 `node --check` works on `.ts` (Node ≥23 type stripping); `node --test` must be called without a path argument.
+macOS, Node v25.6.1, 2026-12-13: `selftest.mjs` 9/9; scaffolded demo → `gate --full` = `pass_with_skips` (L1/L2 skipped because `tsc` and `eslint` were not installed — reported as "not executed", not as pass). L0 `node --check` works on `.ts` (Node ≥23 type stripping); `node --test` must be called without a path argument.
 
 ## Scope
 

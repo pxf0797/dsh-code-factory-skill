@@ -128,6 +128,25 @@ try {
     expectCode(r, 2, 'verify-empty-contract')
     return 'exit 2'
   })
+  // 9 自定义检查：加进去就生效，失败会让 full 变红
+  check('extraChecks 生效且能拦住', () => {
+    const fp = join(demo, 'factory.json')
+    const orig = readFileSync(fp, 'utf8')
+    const j = JSON.parse(orig)
+    j.extraChecks = [{ name: 'probe-ok', cmd: NODE, args: ['-e', 'process.exit(0)'], when: 'always' }]
+    writeFileSync(fp, JSON.stringify(j, null, 2))
+    const ok = run(GATE, ['--full', '--dir', demo], demo)
+    expectCode(ok, 0, 'extra-pass')
+    j.extraChecks.push({ name: 'probe-bad', cmd: NODE, args: ['-e', 'process.exit(3)'], when: 'always' })
+    writeFileSync(fp, JSON.stringify(j, null, 2))
+    const bad = run(GATE, ['--full', '--dir', demo], demo)
+    expectCode(bad, 1, 'extra-fail')
+    const report = JSON.parse(readFileSync(join(demo, 'gate-report.json'), 'utf8'))
+    const x = report.layers.filter((l) => l.id.startsWith('X'))
+    if (x.length !== 2 || !x.some((l) => l.status === 'fail')) throw new Error(`X 层异常：${JSON.stringify(x.map((l) => [l.id, l.status]))}`)
+    writeFileSync(fp, orig)
+    return 'ok=0, bad=1'
+  })
 } finally {
   rmSync(base, { recursive: true, force: true })
 }
