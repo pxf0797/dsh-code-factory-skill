@@ -48,7 +48,7 @@ user-invocable: true
 | 5 | 全量门禁 | 完整改动 | `gate.mjs --full` | `gate-report.json`（full） | 任一非 skip 项红 → 不交付；skip 必须在交付文案写「未执行」 |
 | 6 | 判定与归档 | 全绿报告 | 换一个 agent 跑 verifier（rubric）；按 L6 纪律只报不修 → 交付 | 交付物 + 运行记录 | verifier `fail` → 回阶段 4 并附 issues 原文；`pass_with_issues` 的 blocker 单列。**绿门禁 ≠ 可交付**，还差一次真实入口的证明 |
 
-复跑：阶段 3–6 的状态写 `.dsh/factory/<runId>.json`（模板 id、阶段、gate 摘要、attempts）。重跑从最后一个绿阶段继续，不重跑阶段 1–2。
+复跑：阶段 3–6 的事件写 `.dsh/factory/<runId>.jsonl`（`record.mjs` 追加，见 §5.6）。重跑从最后一个绿阶段继续，不重跑阶段 1–2。
 
 ## 2. 命令速查
 
@@ -127,7 +127,7 @@ node $S/selftest.mjs
 - 命名 `code-factory-<stack>` 或 `verify-<app>`；`description` ≤500 字符，触发词不与家族成员重复。
 - 不复制 gate / 契约逻辑：用绝对路径引用父 skill 的脚本。
 - 必须更新 `references/family-index.md`；带脚本的子 skill 自带 selftest。
-- 家族 ≤5 个；出现第 2 个 skill 时要定「一 skill 一仓库」还是 monorepo。详见 `references/subskills.md`。
+- 家族 ≤5 个；仓库形态已定为一个仓库 `skills/<name>/` 平铺，新 skill 从 `skills/_skeleton` 复制。详见 `references/subskills.md`。
 
 ## 5.6 记录证据与问题
 
@@ -194,4 +194,5 @@ ls -la ~/.dsh/skills/                                # code-factory 是指向仓
 
 - 带 `scripts/` / `templates/` 的 skill **不能用 `create_skill` 建**（它只写一个 `SKILL.md`，frontmatter 只有 name+description）。本目录是手工创建的。
 - **不要**把这个 skill 打包装进 `app.asar`（bundled，rank 600）：asar 内的文件 `cp`/`node` 读不了，渲染脚本会断。
-- 回滚：`rm -rf ~/.dsh/skills/code-factory`。无注册表、无 profile 改动、无需重启。
+- 回滚：删符号链接 `rm ~/.dsh/skills/code-factory`（只删链接，仓库不动）。无注册表、无 profile 改动、无需重启。
+
