@@ -56,6 +56,7 @@ try {
       '| 2026-12-14 | 日志字段名不统一 | L2 lint | 可写成规则 | 待接入 eslint 规则 | — |',
       '| 2026-12-15 | README 缺运行段 | L5 契约 | 段落可判定 | mustContain: ["## 运行"] | PR#150 |',
       '| 2026-12-16 | 该接口该不该分页 | L4 人工 | 语义判断 | 人工 review | PR#141 |',
+      '| 2026-12-17 | 用了 no-todo 检查 | X1 | 已物化 | extraChecks[name=no-todo] | PR#160 |',
     ].join('\n') + '\n',
   )
 
@@ -65,6 +66,7 @@ try {
     if (!classes.some((c) => c.includes('日志字段名'))) throw new Error(`未发现缺口：${classes}`)
     if (classes.some((c) => c.includes('readme'))) throw new Error('已物化的行不该成为候选')
     if (classes.some((c) => c.includes('分页'))) throw new Error('人工层不该成为候选')
+    if (classes.some((c) => c.includes('no-todo'))) throw new Error('带连字符的真实检查名被误判成缺口')
     return classes.join(', ')
   })
 

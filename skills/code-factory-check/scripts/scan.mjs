@@ -92,7 +92,10 @@ if (correctionMap && existsSync(correctionMap)) {
     if (!correction) continue
     const en = (enforcedBy ?? '').replace(/`/g, '')
     const isManual = /人工/.test(en) || /人工/.test(layer ?? '')
-    const isGap = isManual ? false : !en || /待|缺失|未物化|-/.test(en)
+    // 占位符只认：空 / 单个短横 / 单个破折号 / 「待接入·待补·缺失·未物化」
+    // 注意：不能用 /-/ 判断，否则 extraChecks[name=no-todo] 这类真检查会被误判成缺口
+    const placeholder = !en || en === '-' || en === '—' || en === '——' || /待接入|待补|缺失|未物化/.test(en)
+    const isGap = isManual ? false : placeholder
     if (!isGap) continue
     const cls = slug(correction)
     candidates.push({
