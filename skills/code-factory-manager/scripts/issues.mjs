@@ -472,7 +472,7 @@ if (cmd === 'status') {
     L.push(`待办：${open.length} · 阻塞：${blocked.length} · 已关闭：${closed.length} · 派工单：${dsps.length}`)
     const f = factoryInfo(dir)
     L.push(`门禁：${g ? `${g.status}${g.skips.length ? `（${g.skips.join(', ')} 未执行）` : ''} · ${fmtAge(g.age)}前` : '（未提供 --dir 或无 gate-report.json）'}`)
-    L.push(`工厂：${f ? `${f.runId} · 阶段 ${f.stage ?? '-'} · ${f.status ?? '-'} · findings ${f.findings} · ${fmtAge(f.age)}前` : '（无运行记录）'}`)
+    L.push(`工厂：${f ? `${f.runId} · ${f.stage ? `阶段 ${f.stage} · ${f.status}` : '未跑 stage'} · findings ${f.findings} · ${fmtAge(f.age)}前` : '（无运行记录）'}`)
     if (has('--verbose') && events.length) {
       L.push('最近：')
       for (const e of events) L.push(`  ${e}`)

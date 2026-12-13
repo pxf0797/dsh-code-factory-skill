@@ -290,7 +290,13 @@ if (verbose) {
   const icon = { pass: '✓', fail: '✗', skip: '—' }
   for (const l of layers) console.log(`  ${icon[l.status]} ${l.id} ${l.name.padEnd(8)} ${l.status.padEnd(5)} ${l.note ? l.note.split('\n')[0].slice(0, 100) : ''}`)
 } else {
-  for (const f of fails) console.log(`  ✗ ${f.id} ${f.name}：${(f.note || '').split('\n')[0].slice(0, 120)}`)
+  for (const f of fails) {
+    const lines = (f.note || '').split('\n').filter(Boolean)
+    const head = lines[0] ?? ''
+    const tail = lines.length > 1 ? lines[lines.length - 1] : ''
+    const brief = tail && tail !== head ? `${head} … ${tail}` : head
+    console.log(`  ✗ ${f.id} ${f.name}：${brief.slice(0, 160)}`)
+  }
   if (skips.length) console.log(`  — 未执行：${skips.map((s) => s.id).join(', ')}（交付文案必须复述）`)
 }
 if (verbose) {
