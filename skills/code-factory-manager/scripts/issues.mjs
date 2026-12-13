@@ -296,6 +296,7 @@ if (cmd === 'run-end') {
     return { runId, outcome, count: run.dispatches.length }
   })
   console.log(`[run] ${result.runId} 结束：${result.outcome}（派工 ${result.count} 张）`)
+  console.log(`  下一步：issues.mjs status [--dir <项目>] 看当前状态全貌`)
   process.exit(0)
 }
 
@@ -369,6 +370,106 @@ if (cmd === 'audit') {
   }
   console.log('')
   process.exit(problems.length ? 1 : 0)
+}
+
+// ---------- status（派生视图：现在在干什么 / 卡在哪） ----------
+function fmtAge(ms) {
+  if (!ms || ms < 0) return '刚刚'
+  const s = Math.floor(ms / 1000)
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m}m${s % 60}s`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h}h${m % 60}m`
+  return `${Math.floor(h / 24)}d${h % 24}h`
+}
+function fmtClock(ts) {
+  try {
+    return new Date(ts).toLocaleTimeString('zh-CN', { hour12: false })
+  } catch {
+    return String(ts).slice(11, 19)
+  }
+}
+function gateInfo(dir) {
+  if (!dir) return null
+  const p = join(dir, 'gate-report.json')
+  if (!existsSync(p)) return null
+  try {
+    const g = JSON.parse(readFileSync(p, 'utf8'))
+    const skips = (g.layers ?? []).filter((l) => l.status === 'skip').map((l) => l.id)
+    return { status: g.status, skips, age: Date.now() - statSync(p).mtimeMs }
+  } catch {
+    return null
+  }
+}
+if (cmd === 'status') {
+  const dir = opt('--dir', '')
+  const render = () => {
+    const runs = foldRuns()
+    const all = foldIssues()
+    const dsps = dispatches()
+    const openRun = runs.find((r) => !r.endedAt)
+    const doing = all.filter((i) => ['routed', 'in-progress'].includes(i.status))
+    const open = all.filter((i) => i.status === 'open')
+    const blocked = all.filter((i) => i.status === 'blocked')
+    const closed = all.filter((i) => ['fixed', 'wontfix'].includes(i.status))
+    const g = gateInfo(dir)
+    const rows = readRows().slice(-6).reverse()
+    const events = rows.map((r) => {
+      if (r.kind === 'run' && r.event === 'start') return `${fmtClock(r.ts)}  run 开始 · ${r.goal || '(无目标)'}`
+      if (r.kind === 'run' && r.event === 'end') return `${fmtClock(r.ts)}  run 结束 · ${r.outcome}`
+      if (r.kind === 'dispatch') return `${fmtClock(r.ts)}  派工 ${r.id} → ${r.target}（${r.issueId}）`
+      if (r.kind === 'add') return `${fmtClock(r.ts)}  记问题 ${r.id} · ${r.class}`
+      if (r.kind === 'update') return `${fmtClock(r.ts)}  ${r.id} → ${r.status}`
+      return `${fmtClock(r.ts)}  ${r.kind}`
+    })
+
+    let next = '无在办；可以再跑一次 check 扫描'
+    const staleDoing = doing.filter((i) => Date.now() - Date.parse(i.updatedAt ?? i.ts) > 30 * 60 * 1000)
+    if (openRun && openRun.dispatches.length === 0 && Date.now() - Date.parse(openRun.ts) > 10 * 60 * 1000) {
+      next = 'run 开了 10 分钟还没派工：要么 dispatch，要么 run-end --outcome no-action --note ...'
+    } else if (staleDoing.length) {
+      next = `${staleDoing[0].id} 超过 30 分钟没推进 → 催办或接管（update --status open --note "接管 ..."）`
+    } else if (open.length && !openRun) {
+      next = `有 ${open.length} 条待办：run-start 后 dispatch 一条`
+    } else if (blocked.length) {
+      next = `有 ${blocked.length} 条阻塞：先确认在等谁`
+    } else if (doing.length) {
+      next = `等 ${doing[0].owner || '对方'} 回证据；回来后 update --status fixed --evidence ...`
+    }
+
+    const L = []
+    L.push(`code-factory · 家族状态 · ${new Date().toLocaleString('zh-CN', { hour12: false })}`)
+    L.push(`现在：${openRun ? `${openRun.runId} · ${openRun.goal || '(无目标)'} · 已 ${fmtAge(Date.now() - Date.parse(openRun.ts))}` : '没有进行中的 run'}`)
+    if (doing.length) {
+      L.push(`在办：${doing.length} 条`)
+      for (const i of doing) L.push(`  ${i.id}  ${i.severity.padEnd(7)} ${i.class.padEnd(24)} ${(i.owner || '-').padEnd(14)} ${fmtAge(Date.now() - Date.parse(i.updatedAt ?? i.ts))}`)
+    } else L.push('在办：0 条')
+    L.push(`待办：${open.length} · 阻塞：${blocked.length} · 已关闭：${closed.length} · 派工单：${dsps.length}`)
+    L.push(`门禁：${g ? `${g.status}${g.skips.length ? `（${g.skips.join(', ')} 未执行）` : ''} · ${fmtAge(g.age)}前` : '（未提供 --dir 或无 gate-report.json）'}`)
+    if (events.length) {
+      L.push('最近：')
+      for (const e of events) L.push(`  ${e}`)
+    }
+    L.push(`下一步：${next}`)
+    return L.join('\n')
+  }
+  if (has('--json')) {
+    const runs = foldRuns()
+    const all = foldIssues()
+    console.log(JSON.stringify({ openRun: runs.find((r) => !r.endedAt) ?? null, doing: all.filter((i) => ['routed', 'in-progress'].includes(i.status)), open: all.filter((i) => i.status === 'open').length, blocked: all.filter((i) => i.status === 'blocked').length, closed: all.filter((i) => ['fixed', 'wontfix'].includes(i.status)).length, dispatches: dispatches().length, gate: gateInfo(opt('--dir', '')) }, null, 2))
+    process.exit(0)
+  }
+  if (has('--watch')) {
+    const every = Math.max(1, Number(opt('--watch', '2')) || 2)
+    for (;;) {
+      process.stdout.write('\x1b[2J\x1b[H')
+      console.log(render())
+      sleep(every * 1000)
+    }
+  }
+  console.log(render())
+  process.exit(0)
 }
 
 // ---------- 只读 ----------

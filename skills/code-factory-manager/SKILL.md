@@ -92,6 +92,16 @@ node $M update --id iss-20261213-001 --status fixed --evidence "gate --full → 
 node $M show --md                              # 四张清单
 ```
 
+## 3.5 看状态（每次操作后都该看）
+
+```bash
+node $M status --dir <project>   # 一屏：现在 / 在办 / 待办·阻塞 / 门禁 / 最近 / 下一步
+node $M status --watch 2         # 终端里每 2 秒重绘（Ctrl-C 退出）
+node $M status --json            # 给脚本或页面用
+```
+
+状态是**投影**：从台账 + `gate-report.json` 实时折叠，不新增字段、不落盘。`下一步` 只给一条建议，优先级固定（run 空转 → 超时未推进 → 有待办没开 run → 有阻塞 → 等在办回证据）。`status` 看当下，`audit` 查完整性，两者不能互替。详见 `references/observability.md`。
+
 ## 4. 状态机（脚本强制）
 
 ```
@@ -162,6 +172,7 @@ open ──► routed ──► in-progress ──► fixed
 | `references/routing.md` | 信号 → 归属 对照表、升级到人的条件 | 每次要派活/判归属时 |
 | `references/issue-ledger.md` | 台账字段、指纹规则、状态迁移细则、证据规范 | 第一次记账 / 状态推不动时 |
 | `references/concurrency.md` | 并发冲突矩阵、锁语义、过期重验、接管与恢复 | 多任务同时跑 / 状态被抢时 |
+| `references/observability.md` | 状态投影的三数据源、一屏视图、watch/JSON、为什么不做百分比 | 想「一眼看到在干什么」时 |
 
 ## 8. 不做清单
 

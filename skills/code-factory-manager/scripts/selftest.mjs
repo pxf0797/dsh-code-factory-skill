@@ -138,6 +138,17 @@ try {
     return 'evidence required'
   })
 
+  check('status 输出「现在/在办/下一步」，--json 可机读', () => {
+    const txt = run(['status'])
+    expect(txt, 0, 'status')
+    for (const needle of ['现在：', '在办：', '下一步：']) if (!txt.out.includes(needle)) throw new Error(`status 缺「${needle}」`)
+    const j = run(['status', '--json'])
+    expect(j, 0, 'status-json')
+    const d = JSON.parse(j.out)
+    if (!('doing' in d) || !('open' in d) || !('dispatches' in d)) throw new Error('status --json 字段不全')
+    return `doing ${d.doing.length} / open ${d.open} / dispatches ${d.dispatches}`
+  })
+
   check('snapshot + --stale 能标出代码已变的问题', () => {
     const scope = '/Users/xfpan/Documents/deepseek-harness/dsh-code-factory-skill'
     run(['add', '--class', 'stale-probe', '--title', '旧版本问题', '--scope', `project:${scope}`, '--snapshot', 'deadbeef'])
