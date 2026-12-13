@@ -23,7 +23,7 @@
  * 台账默认路径：$DSH_FAMILY_LEDGER 或 ~/.dsh/family/issues.jsonl
  * 退出码：0 成功/duplicate；1 读取或锁失败、audit 有违规；2 用法、状态迁移或规则冲突
  */
-import { existsSync, mkdirSync, readFileSync, appendFileSync, statSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, appendFileSync, statSync, rmSync, writeFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
@@ -390,6 +390,32 @@ function fmtClock(ts) {
     return String(ts).slice(11, 19)
   }
 }
+function factoryInfo(dir) {
+  if (!dir) return null
+  const fd = join(dir, '.dsh', 'factory')
+  if (!existsSync(fd)) return null
+  const files = readdirSync(fd).filter((n) => n.endsWith('.jsonl')).map((n) => join(fd, n))
+  if (!files.length) return null
+  files.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)
+  const f = files[0]
+  const rows = readFileSync(f, 'utf8').split('\n').filter(Boolean).flatMap((l) => {
+    try {
+      return [JSON.parse(l)]
+    } catch {
+      return []
+    }
+  })
+  const stages = rows.filter((r) => r.kind === 'stage')
+  const findings = rows.filter((r) => r.kind === 'finding')
+  const last = stages[stages.length - 1]
+  return {
+    runId: files[0].split('/').pop().replace(/\.jsonl$/, ''),
+    stage: last?.stage ?? null,
+    status: last?.status ?? null,
+    findings: findings.length,
+    age: Date.now() - statSync(f).mtimeMs,
+  }
+}
 function gateInfo(dir) {
   if (!dir) return null
   const p = join(dir, 'gate-report.json')
@@ -446,7 +472,9 @@ if (cmd === 'status') {
       for (const i of doing) L.push(`  ${i.id}  ${i.severity.padEnd(7)} ${i.class.padEnd(24)} ${(i.owner || '-').padEnd(14)} ${fmtAge(Date.now() - Date.parse(i.updatedAt ?? i.ts))}`)
     } else L.push('在办：0 条')
     L.push(`待办：${open.length} · 阻塞：${blocked.length} · 已关闭：${closed.length} · 派工单：${dsps.length}`)
+    const f = factoryInfo(dir)
     L.push(`门禁：${g ? `${g.status}${g.skips.length ? `（${g.skips.join(', ')} 未执行）` : ''} · ${fmtAge(g.age)}前` : '（未提供 --dir 或无 gate-report.json）'}`)
+    L.push(`工厂：${f ? `${f.runId} · 阶段 ${f.stage ?? '-'} · ${f.status ?? '-'} · findings ${f.findings} · ${fmtAge(f.age)}前` : '（无运行记录）'}`)
     if (events.length) {
       L.push('最近：')
       for (const e of events) L.push(`  ${e}`)
@@ -457,7 +485,7 @@ if (cmd === 'status') {
   if (has('--json')) {
     const runs = foldRuns()
     const all = foldIssues()
-    console.log(JSON.stringify({ openRun: runs.find((r) => !r.endedAt) ?? null, doing: all.filter((i) => ['routed', 'in-progress'].includes(i.status)), open: all.filter((i) => i.status === 'open').length, blocked: all.filter((i) => i.status === 'blocked').length, closed: all.filter((i) => ['fixed', 'wontfix'].includes(i.status)).length, dispatches: dispatches().length, gate: gateInfo(opt('--dir', '')) }, null, 2))
+    console.log(JSON.stringify({ openRun: runs.find((r) => !r.endedAt) ?? null, doing: all.filter((i) => ['routed', 'in-progress'].includes(i.status)), open: all.filter((i) => i.status === 'open').length, blocked: all.filter((i) => i.status === 'blocked').length, closed: all.filter((i) => ['fixed', 'wontfix'].includes(i.status)).length, dispatches: dispatches().length, gate: gateInfo(opt('--dir', '')), factory: factoryInfo(opt('--dir', '')) }, null, 2))
     process.exit(0)
   }
   if (has('--watch')) {

@@ -95,7 +95,7 @@ node $M show --md                              # 四张清单
 ## 3.5 看状态（每次操作后都该看）
 
 ```bash
-node $M status --dir <project>   # 一屏：现在 / 在办 / 待办·阻塞 / 门禁 / 最近 / 下一步
+node $M status --dir <project>   # 一屏：现在 / 在办 / 待办·阻塞 / 门禁 / 工厂 / 最近 / 下一步
 node $M status --watch 2         # 终端里每 2 秒重绘（Ctrl-C 退出）
 node $M status --json            # 给脚本或页面用
 ```

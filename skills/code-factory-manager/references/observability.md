@@ -10,6 +10,8 @@
 | `<project>/gate-report.json` | 最近一次门禁的状态、哪些层没执行 | code-factory 的 `gate.mjs` |
 | `<project>/.dsh/factory/<runId>.jsonl` | 工厂内部的阶段、决策、findings、证据 | code-factory 的 `record.mjs` |
 
+`status` 读前两个，并从第三个里取**最新 run** 的阶段状态（`工厂：` 那一行）；工厂内部的完整时间线用 `record.mjs show --md`。
+
 `status` 命令只读前两个；要看工厂内部细节用 `record.mjs show --md`。
 
 ## 2. 一屏视图
@@ -40,6 +42,7 @@ code-factory · 家族状态 · 2026/12/13 22:00:10
 | **在办** | 谁在做、做了多久（超过 30 分钟没推进会被点名） |
 | **待办 / 阻塞 / 关闭 / 派工单** | 还剩多少、有没有卡住 |
 | **门禁** | 上次门禁什么状态、哪些层没执行（skip 会写出来） |
+| **工厂** | 工厂侧进行到哪个阶段、有没有 findings（来自最新 run record） |
 | **最近** | 刚刚发生了什么（最后 6 条事件） |
 | **下一步** | 唯一一条建议动作，不用自己判断 |
 

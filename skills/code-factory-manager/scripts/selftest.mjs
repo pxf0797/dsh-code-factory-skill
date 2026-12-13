@@ -141,7 +141,7 @@ try {
   check('status 输出「现在/在办/下一步」，--json 可机读', () => {
     const txt = run(['status'])
     expect(txt, 0, 'status')
-    for (const needle of ['现在：', '在办：', '下一步：']) if (!txt.out.includes(needle)) throw new Error(`status 缺「${needle}」`)
+    for (const needle of ['现在：', '在办：', '工厂：', '下一步：']) if (!txt.out.includes(needle)) throw new Error(`status 缺「${needle}」`)
     const j = run(['status', '--json'])
     expect(j, 0, 'status-json')
     const d = JSON.parse(j.out)
