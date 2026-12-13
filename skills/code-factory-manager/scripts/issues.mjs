@@ -358,17 +358,15 @@ if (cmd === 'audit') {
     console.log(JSON.stringify(report, null, 2))
     process.exit(problems.length ? 1 : 0)
   }
-  console.log(`\naudit · ${LEDGER}`)
-  console.log(`  runs ${runs.length} / dispatches ${dsps.length} / issues ${issues.length}`)
+  const base = `runs ${runs.length} · dispatches ${dsps.length} · issues ${issues.length}`
   if (problems.length) {
-    console.log(`\n  ✗ 违规 ${problems.length}：`)
-    for (const p of problems) console.log(`    [${p.code}] ${p.msg}`)
-  } else console.log('\n  ✓ 清单完整：没有悬空 run、没有缺段的派工单、没有无证据关闭')
+    console.log(`audit ✗ ${problems.length} 违规（${base}）`)
+    for (const p of problems) console.log(`  [${p.code}] ${p.msg}`)
+  } else console.log(`audit ✓ 清单完整（${base}）`)
   if (warnings.length) {
-    console.log(`\n  ⚠ 提醒 ${warnings.length}：`)
-    for (const w of warnings) console.log(`    [${w.code}] ${w.msg}`)
+    console.log(`  — 提醒 ${warnings.length} 条${has('--verbose') ? '' : '（--verbose 看）'}`)
+    if (has('--verbose')) for (const w of warnings) console.log(`    [${w.code}] ${w.msg}`)
   }
-  console.log('')
   process.exit(problems.length ? 1 : 0)
 }
 
@@ -475,7 +473,7 @@ if (cmd === 'status') {
     const f = factoryInfo(dir)
     L.push(`门禁：${g ? `${g.status}${g.skips.length ? `（${g.skips.join(', ')} 未执行）` : ''} · ${fmtAge(g.age)}前` : '（未提供 --dir 或无 gate-report.json）'}`)
     L.push(`工厂：${f ? `${f.runId} · 阶段 ${f.stage ?? '-'} · ${f.status ?? '-'} · findings ${f.findings} · ${fmtAge(f.age)}前` : '（无运行记录）'}`)
-    if (events.length) {
+    if (has('--verbose') && events.length) {
       L.push('最近：')
       for (const e of events) L.push(`  ${e}`)
     }

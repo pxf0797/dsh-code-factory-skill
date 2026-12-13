@@ -283,23 +283,23 @@ const report = {
 mkdirSync(dirname(reportPath), { recursive: true })
 writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')
 
-// ---------- 输出 ----------
-const icon = { pass: '✓', fail: '✗', skip: '—' }
-console.log(`\ncode-factory gate · ${mode} · ${dir}`)
-for (const l of layers) {
-  console.log(`  ${icon[l.status]} ${l.id} ${l.name.padEnd(8)} ${l.status.padEnd(5)} ${l.note ? l.note.split('\n')[0].slice(0, 100) : ''}`)
+// ---------- 输出（默认只给人看核心状态；细节用 --verbose） ----------
+const verbose = hasFlag('--verbose')
+console.log(`code-factory gate · ${mode} · ${status}  (pass ${report.summary.pass} / fail ${fails.length} / skip ${skips.length})`)
+if (verbose) {
+  const icon = { pass: '✓', fail: '✗', skip: '—' }
+  for (const l of layers) console.log(`  ${icon[l.status]} ${l.id} ${l.name.padEnd(8)} ${l.status.padEnd(5)} ${l.note ? l.note.split('\n')[0].slice(0, 100) : ''}`)
+} else {
+  for (const f of fails) console.log(`  ✗ ${f.id} ${f.name}：${(f.note || '').split('\n')[0].slice(0, 120)}`)
+  if (skips.length) console.log(`  — 未执行：${skips.map((s) => s.id).join(', ')}（交付文案必须复述）`)
 }
-console.log(`\n  status: ${status}  (pass ${report.summary.pass} / fail ${fails.length} / skip ${skips.length})`)
-if (skips.length) {
-  console.log(`  ⚠ ${skips.length} 层未执行：${skips.map((s) => s.id).join(', ')} —— 交付文案必须写「未执行」，不得写「通过」`)
-}
-if (fails.length) {
+if (verbose) {
   for (const f of fails) {
     const body = (f.note || '').split('\n').slice(0, 12).join('\n')
     if (body) console.log(`\n  ✗ ${f.id} ${f.name}:\n${body}`)
   }
 }
-console.log(`  report: ${reportPath}\n`)
+console.log(`  report: ${reportPath}`)
 process.exit(fails.length ? 1 : 0)
 
 function trim(s, max = 4000) {

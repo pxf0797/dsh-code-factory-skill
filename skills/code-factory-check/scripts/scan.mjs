@@ -213,19 +213,18 @@ if (has('--json')) {
   process.exit(0)
 }
 
-console.log(`\ncode-factory-check · scan · ${dir}`)
-console.log(`  工厂已覆盖：extraChecks ${guarded.checks.length} 条 / 契约 ${guarded.artifacts.length} 条`)
-console.log(`  台账：${report.ledger ?? '（无）'}`)
-console.log(`\n  候选（新问题类，未在台账）：`)
-if (!deduped.length) console.log('    （无）')
+const verbose = has('--verbose')
+const routable = toRoute.length
+console.log(`code-factory-check · 候选 ${deduped.length}（可派 ${routable}/${max}）`)
 for (const c of deduped) {
-  const tag = c.duplicate ? `已在处理 ${c.ledgerId}(${c.ledgerStatus})` : toRoute.includes(c) ? '→ 派给 code-factory' : '· 超预算/不派'
-  console.log(`    ${c.severity.padEnd(7)} ${c.class.padEnd(30)} ${tag}`)
-  console.log(`      ${c.title}`)
-  if (c.note) console.log(`      ${c.note}`)
+  const tag = c.duplicate ? `在办 ${c.ledgerId}(${c.ledgerStatus})` : toRoute.includes(c) ? '→ 派给 code-factory' : '超预算'
+  console.log(`  ${c.severity.padEnd(7)} ${c.class.padEnd(28)} ${tag}`)
+  if (verbose) {
+    console.log(`    ${c.title}`)
+    if (c.note) console.log(`    ${c.note}`)
+  }
 }
-if (info.length) {
-  console.log(`\n  提示（不路由）：`)
-  for (const i of info) console.log(`    · ${i.class}: ${i.title}`)
-}
-console.log(`\n  预算：本次可派 ${toRoute.length}/${max}；超预算 ${deferred.length}\n`)
+if (info.length) console.log(`  — 提示 ${info.length} 条${verbose ? '' : '（--verbose 看）'}`)
+if (verbose) for (const i of info) console.log(`    · ${i.class}: ${i.title}`)
+if (deferred.length) console.log(`  — 超预算 ${deferred.length} 条，下轮再扫`)
+

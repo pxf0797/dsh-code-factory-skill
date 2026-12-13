@@ -79,6 +79,10 @@ node $M update --id iss-... --status routed --enforcedBy "extraChecks[name=port-
 node $M show --md                        # ledger as a table
 ```
 
+## Output budget
+
+Human-facing output is capped: commands print the status, counts, failures and the single next action (1–6 lines). Details live in files — `--json` for machines, `--md` for PRs, `--verbose` for layer-by-layer. A terminal is not a log.
+
 ## Development workflow
 
 1. Edit files in `skills/code-factory/` (the symlink means DSH sees them live).

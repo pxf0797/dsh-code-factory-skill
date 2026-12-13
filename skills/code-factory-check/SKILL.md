@@ -71,6 +71,10 @@ node $M add --class <class> --title "..." --evidence "scan 输出" --owner code-
 node $M update --id <id> --status routed --enforcedBy "<目标检查>"
 ```
 
+## 4.5 输出纪律
+
+默认只打「候选 N（可派 M）＋每条一行＋提示条数」；标题、证据、提示详情用 `--verbose`，结构化用 `--json`。终端不是日志。
+
 ## 5. 判定标准（避免把噪声当问题）
 
 - **class 用「错误类型」命名**，不用行号/文件名：`error-code-literal`、`port-zero-unchecked`。行号会漂移，行号做 class 会产生假重复。
