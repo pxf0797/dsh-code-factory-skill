@@ -54,7 +54,7 @@ show --md                       # 产出清单（贴进对话/PR/周报）
 |---|---|---|---|
 | 家族注册表 | `~/.dsh/skills/code-factory/references/family-index.md` | 人（加 skill 时） | 谁属于这个家族、装在哪、自检命令 |
 | 问题台账 | `~/.dsh/family/issues.jsonl`（`$DSH_FAMILY_LEDGER` 可改） | `issues.mjs` | 每个问题的状态、归属、落地检查、证据 |
-| 派工单 | 不落盘（贴在对话里）或写进目标项目的 `.dsh/factory/<runId>.jsonl` | manager 自己 | 交给被派发 skill 的最小上下文 |
+| 派工单 | 台账 JSONL 的 `dispatch` 事件（`issues.mjs dispatch`） | manager | 派给谁、验收是什么，事后可回看 |
 
 台账是**追加式 JSONL**：新增写一条 `add`，状态变化写一条 `update`，读取时按 id 折叠。不要手改，不要删行。
 
@@ -95,7 +95,7 @@ node $M show --md                              # 四张清单
 ## 3.5 看状态（每次操作后都该看）
 
 ```bash
-node $M status --dir <project>   # 一屏：现在 / 在办 / 待办·阻塞 / 门禁 / 工厂 / 最近 / 下一步
+node $M status --dir <project>   # 一屏：现在 / 在办 / 待办·阻塞 / 门禁 / 工厂 / 下一步（--verbose 加最近事件）
 node $M status --watch 2         # 终端里每 2 秒重绘（Ctrl-C 退出）
 node $M status --json            # 给脚本或页面用
 ```
@@ -175,7 +175,7 @@ open ──► routed ──► in-progress ──► fixed
 5. **台账只追加。** 记错了用 `update` 加一条说明，不改历史。
 6. **每轮必须有 run。** 先 `run-start`，最后 `run-end`；没有 run 的派工单不合法（`dispatch` 会拒绝）。
 7. **空轮也要留痕。** 没有新问题时 `run-end --outcome no-action --note "扫描 0 候选"`，不许悄悄结束。
-6. **不替 skill 做技术决策。** 「用 lint 还是类型」是 code-factory 的判断题，manager 只问「谁来做」。
+8. **不替 skill 做技术决策。** 「用 lint 还是类型」是 code-factory 的判断题，manager 只问「谁来做」。
 
 ## 7. references
 

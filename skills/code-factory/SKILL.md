@@ -60,7 +60,7 @@ node $S/scaffold.mjs --template service-basic --out ../billing --var serviceName
 
 # 门禁：--fast = 语法/类型/lint/单测；--full = + 构建 + 契约
 node $S/gate.mjs --fast
-node $S/gate.mjs --full --dir . --json gate-report.json
+node $S/gate.mjs --full --dir . --json gate-report.json   # 并发用 --run-id；明细 --verbose
 
 # 只跑契约
 node $S/verify-artifact.mjs --dir . --factory factory.json
@@ -158,7 +158,7 @@ node $S/record.mjs show --dir . --md                   # 贴进 PR / 交付说�
 | `references/template-catalog.md` | 模板清单、新增模板 4 步、模板禁入项 | 选模板 / 加模板时 |
 | `references/extending.md` | 加硬性检查的三问五步、extraChecks 字段、退役规则 | 每次要给 gate 加一条检查时 |
 | `references/subskills.md` | 子 skill 拆分判据、命名、注册表、仓库形态、废弃 | 想新开一个 skill 时 |
-| `references/family-index.md` | 家族注册表（当前只有 code-factory） | 增删任何 skill 时 |
+| `references/family-index.md` | 家族注册表（code-factory / check / manager） | 增删任何 skill 时 |
 | `references/triggers.md` | 三条触发路径、信号表、description 写法、抽测方法 | 发现「该加载却没加载」时 |
 | `references/evidence-record.md` | gate/契约/运行记录三者的分工、字段规则、交付用法 | 每次验证结束、要交付时 |
 

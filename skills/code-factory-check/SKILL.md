@@ -28,7 +28,7 @@ code-factory-check  ──候选(≤3)──►  code-factory-manager  ──派
 一个候选只有**全部通过**才算新问题：
 
 1. **工厂没覆盖**：不是 `factory.json` 的 `requiredArtifacts` / `extraChecks` 里的检查，也不在 `correction-map.md` 里已有 `enforcedBy` 的行。
-2. **台账里没有正在处理的**：`~/.dsh/family/issues.jsonl` 中同 class 指纹且状态不是 `fixed`/`wontfix` → 视为已在处理，不再派。
+2. **台账里没出现过**：`~/.dsh/family/issues.jsonl` 中同 class 指纹只要出现过（任意状态）→ 标 `duplicate`，不再派；`fixed` 后仍会列出，但不会路由。
 3. **够格成 class**：同类错误出现过 ≥2 次，或能指出一条真实历史错误并复现它。
 
 「人工层」的纠正（L4/L6 rubric）**不算缺口**——它本来就不该物化成程序检查。
@@ -37,7 +37,7 @@ code-factory-check  ──候选(≤3)──►  code-factory-manager  ──派
 
 | # | 动作 | 产物 |
 |---|---|---|
-| 1 | **扫描**：`node scan.mjs --dir <project>` | 候选列表 + 提示项 + 预算 |
+| 1 | **扫描**：`node scan.mjs --dir <project>` | 候选列表（含 duplicate 标记）+ 提示项 + 预算 |
 | 2 | **复查候选**：逐条确认「是不是同一类」「有没有已覆盖」；拿不准的标 `info` 不进派发 | 复查结论（对话里） |
 | 3 | **派发（≤3 条，一次一条）**：走 `code-factory-manager` 出派工单，目标 `code-factory`，要求产出 `enforcedBy` 或 `deferred` 原因 | 派工单 + 台账 `routed` |
 | 4 | **回填与关闭**：拿到 `enforcedBy` 后，把台账推到 `fixed`（证据 = 检查在真实错误上变红的输出） | 台账 `fixed` + evidence |
@@ -51,7 +51,7 @@ code-factory-check  ──候选(≤3)──►  code-factory-manager  ──派
 | 单向依赖 | check 只能经 manager 派给 factory；factory 只能回证据，不能反向触发 check |
 | 指纹去重 | 指纹 = `sha1(class)`；同 class 有未关闭台账项 → 不再派 |
 | 预算 | 每次扫描最多派 **3** 条；每张派工单只处理 **1** 个 class |
-| 一生一次 | 同 class 全生命周期只派一次；`fixed` 后不再扫出来 |
+| 一生一次 | 同 class 全生命周期只派一次；`fixed` 后仍可能被列出，但标 `duplicate` 不路由 |
 | 重开条件 | 仅两种：① 对应检查被退役；② `provenBy` 失效（检查在历史错误上不再变红） |
 | 终止 | 候选集来自有限台账与文件，`routed` 项不会再次成候选；扫描不写状态，不会自激 |
 
