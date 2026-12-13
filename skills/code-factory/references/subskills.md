@@ -47,20 +47,32 @@
 5. 更新 `references/family-index.md`，并在父 skill 的「不做清单」里补一句边界（防止职责重叠）。
 6. 验证：新会话里 `skill` 工具能加载它；父 skill 的 `node scripts/selftest.mjs` 仍全绿。
 
-## 5. 仓库形态（第 2 个 skill 出现时必须决定）
+## 5. 仓库形态（已定：一个仓库，`skills/` 下平铺）
 
-| 形态 | 适用 | 代价 |
-|---|---|---|
-| **一 skill 一仓库**（推荐） | 家族 ≤5 个，各自演进节奏不同 | 每个仓库要单独 push；跨 skill 改一次要开两个 PR |
-| monorepo（`skills/<name>/`） | 多个 skill 需要同步改（如共享脚本） | clone 后不能直接放进 `~/.dsh/skills`，安装时要拷子目录 |
+家族统一放在 `dsh-code-factory-skill` 仓库里，不再一 skill 一仓库。布局：
 
-现状：`code-factory` 的仓库根目录**就是** skill（`dsh-code-factory-skill`）。出现第 2 个时：
+```
+dsh-code-factory-skill/
+├── skills/
+│   ├── code-factory/          # 根的 active skill
+│   ├── <name>/                # 新子 skill（同层平铺）
+│   └── _skeleton/             # 骨架，永不安装（`_` 前缀被 install.sh 跳过）
+├── tools/install.sh           # 把 skills/* 链接到 ~/.dsh/skills
+└── README.md
+```
 
-1. 新建仓库 `<name>`，把目录内容拷过去（`git subtree split` 或直接 `cp -R`）；
-2. 父仓库删掉该目录，README 里列出子仓库链接；
-3. 更新 `family-index.md` 的「安装位置」列。
+- **安装用符号链接**：`./tools/install.sh` 建 `~/.dsh/skills/<name> -> <repo>/skills/<name>`。改仓库即生效，不需要复制、不会漂移。
+- **`_` 开头的目录不会被安装**：骨架、草稿、实验都放 `_draft-*`，不会进 catalog。
+- **项目级覆盖**：仍可把某个 skill 复制到 `<project>/.dsh/skills/`（rank 100 优先），但日常开发在仓库里改。
+- **仓库根不放 `SKILL.md`**：DSH 只认 `skills/<name>/SKILL.md`，根目录放了会被当成资源、也不会被加载。
 
-**不要在同一个仓库根里放两个 SKILL.md**——clone 之后没法直接装。
+**什么时候才拆成独立仓库**（满足任一条）：
+
+- 它与家族其它成员没有共享触发或脚本，且发布节奏完全不同；
+- 它需要不同的许可证或对外分发；
+- 仓库体积/依赖开始拖慢 `install.sh`。
+
+拆出去的步骤：新建仓库 → `git subtree split -P skills/<name>` → 两边更新 `family-index.md` 的「安装位置」列。
 
 ## 6. 加载成本与上限
 

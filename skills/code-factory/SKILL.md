@@ -180,10 +180,17 @@ node $S/record.mjs show --dir . --md                   # 贴进 PR / 交付说�
 
 ## 9. 安装与位置
 
+本 skill 与后续子 skill 统一放在一个仓库里（`dsh-code-factory-skill/skills/<name>/`），安装方式是**符号链接**：
+
 ```bash
-ls ~/.dsh/skills/code-factory        # 全局（rank 400，所有项目可见）
-# 或项目级：<project>/.dsh/skills/code-factory（rank 100，优先于全局）
+git clone https://github.com/pxf0797/dsh-code-factory-skill.git
+cd dsh-code-factory-skill && ./tools/install.sh    # ~/.dsh/skills/<name> -> <repo>/skills/<name>
+ls -la ~/.dsh/skills/                                # code-factory 是指向仓库的符号链接
 ```
+
+- 改仓库里的文件，DSH 立即看到（符号链接），不需要复制或重启。
+- 项目级覆盖仍在：`<project>/.dsh/skills/code-factory`（rank 100 优先于全局）。
+- 新子 skill 用 `skills/_skeleton` 复制，`_` 前缀目录不会被安装。
 
 - 带 `scripts/` / `templates/` 的 skill **不能用 `create_skill` 建**（它只写一个 `SKILL.md`，frontmatter 只有 name+description）。本目录是手工创建的。
 - **不要**把这个 skill 打包装进 `app.asar`（bundled，rank 600）：asar 内的文件 `cp`/`node` 读不了，渲染脚本会断。

@@ -5,7 +5,7 @@
 
 | skill | 定位 | 触发 | 依赖 | 状态 | 自检 | 安装位置 |
 |---|---|---|---|---|---|---|
-| `code-factory` | 把一次性搭架子变成可重跑、可止损的代码工厂 | 建代码工厂 / 工厂模板 / 脚手架工厂 / 标准化新建服务 / code factory / software factory | 无（本家族根） | active | `node scripts/selftest.mjs` | `~/.dsh/skills/code-factory`（全局，rank 400） |
+| `code-factory` | 把一次性搭架子变成可重跑、可止损的代码工厂 | 建代码工厂 / 工厂模板 / 脚手架工厂 / 标准化新建服务 / code factory / software factory | 无（本家族根） | active | `node scripts/selftest.mjs` | `~/.dsh/skills/code-factory`（符号链接 → 仓库 `skills/code-factory`） |
 
 ## 预留位（按需启用，不预建目录）
 
