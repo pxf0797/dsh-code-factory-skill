@@ -217,7 +217,15 @@ const verbose = has('--verbose')
 const routable = toRoute.length
 console.log(`code-factory-check · 候选 ${deduped.length}（可派 ${routable}/${max}）`)
 for (const c of deduped) {
-  const tag = c.duplicate ? `在办 ${c.ledgerId}(${c.ledgerStatus})` : toRoute.includes(c) ? '→ 派给 code-factory' : '超预算'
+  const tag = c.duplicate
+    ? c.ledgerStatus === 'open'
+      ? `待办 ${c.ledgerId}(open)`
+      : ['fixed', 'wontfix'].includes(c.ledgerStatus)
+        ? `已关闭 ${c.ledgerId}(${c.ledgerStatus})`
+        : `在办 ${c.ledgerId}(${c.ledgerStatus})`
+    : toRoute.includes(c)
+      ? '→ 派给 code-factory'
+      : '超预算'
   console.log(`  ${c.severity.padEnd(7)} ${c.class.padEnd(28)} ${tag}`)
   if (verbose) {
     console.log(`    ${c.title}`)

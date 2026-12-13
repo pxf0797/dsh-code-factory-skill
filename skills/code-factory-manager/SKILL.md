@@ -73,7 +73,7 @@ show --md                       # 产出清单（贴进对话/PR/周报）
    不做：<禁止顺手改的范围>
    ```
 
-5. **收证据改状态**：被派发的 skill 回来后，用它的证据（commit / `file:line` / 命令输出）把台账从 `routed` 推到 `in-progress`、`fixed` 或 `blocked`。**没有证据不许 `fixed`**——脚本会拒绝。
+5. **收证据改状态**：被派发的 skill 回来后，用它的证据（commit / `file:line` / 命令输出）把台账推到 `in-progress`、`fixed` 或 `blocked`；**关闭时同时回填 `--enforcedBy`**（factory 交的检查标识），否则修复台账的「落地检查」列永远是空的。**没有证据不许 `fixed`**——脚本会拒绝。
 
 ## 3. 命令速查
 
@@ -88,7 +88,7 @@ node $M dispatch --issue iss-20261213-001 --target code-factory \
   --inputs "factory.json" --artifacts "extraChecks + correction-map" --out-of-scope "不改业务代码"
 node $M run-end --outcome dispatched
 node $M audit                                  # 清单完整性硬校验（违规 exit 1）
-node $M update --id iss-20261213-001 --status fixed --evidence "gate --full → X1 fail"
+node $M update --id iss-20261213-001 --status fixed --evidence "gate --full → X1 fail" --enforcedBy "extraChecks[name=no-todo]"
 node $M show --md                              # 四张清单
 R=~/.dsh/skills/code-factory-report/scripts
 node $R/report.mjs --issue iss-20261213-001 --dir <project>   # fixed 后写单条报告
